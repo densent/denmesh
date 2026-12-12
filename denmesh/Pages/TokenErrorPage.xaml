@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="denmesh.Pages.TokenErrorPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    Title="Ошибка проверки токена"
+    Shell.NavBarIsVisible="False">
+
+    <ScrollView>
+        <Grid Padding="24,48">
+            <VerticalStackLayout
+                MaximumWidthRequest="560"
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                Spacing="16">
+
+                <Label
+                    Text="!"
+                    FontSize="64"
+                    FontAttributes="Bold"
+                    TextColor="#D32F2F"
+                    HorizontalOptions="Center" />
+
+                <Label
+                    x:Name="TitleLabel"
+                    Style="{StaticResource Headline}"
+                    FontSize="26"
+                    SemanticProperties.HeadingLevel="Level1" />
+
+                <Label
+                    x:Name="CodeLabel"
+                    FontSize="15"
+                    FontAttributes="Bold"
+                    HorizontalTextAlignment="Center"
+                    TextColor="#D32F2F" />
+
+                <Label
+                    x:Name="MessageLabel"
+                    FontSize="15"
+                    HorizontalTextAlignment="Center"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+
+                <Button
+                    x:Name="BackButton"
+                    Text="Вернуться к вводу токена"
+                    Clicked="OnBackClicked"
+                    Margin="0,12,0,0" />
+            </VerticalStackLayout>
+        </Grid>
+    </ScrollView>
+</ContentPage>

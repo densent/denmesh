@@ -47,6 +47,19 @@
                                 IsTextPredictionEnabled="False"
                                 ClearButtonVisibility="WhileEditing" />
                         </Border>
+
+                        <Label
+                            Text="Получение токена"
+                            FontSize="13"
+                            TextDecorations="Underline"
+                            TextColor="{StaticResource Primary}"
+                            HorizontalOptions="Start"
+                            Margin="0,6,0,0"
+                            SemanticProperties.Hint="Открывает страницу получения токена school.mos.ru">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnGetTokenTapped" />
+                            </Label.GestureRecognizers>
+                        </Label>
                     </VerticalStackLayout>
                 </Border>
 
@@ -54,6 +67,23 @@
                     x:Name="SaveButton"
                     Text="Сохранить и открыть расписание"
                     Clicked="OnSaveClicked" />
+
+                <HorizontalStackLayout
+                    x:Name="CheckingPanel"
+                    IsVisible="False"
+                    Spacing="8"
+                    HorizontalOptions="Center">
+                    <ActivityIndicator
+                        x:Name="CheckingIndicator"
+                        IsRunning="False"
+                        HeightRequest="20"
+                        WidthRequest="20" />
+                    <Label
+                        Text="Проверяем токен…"
+                        FontSize="13"
+                        VerticalOptions="Center"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                </HorizontalStackLayout>
 
                 <Label
                     x:Name="ErrorLabel"

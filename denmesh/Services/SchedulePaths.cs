@@ -1,12 +1,20 @@
 namespace denmesh.Services
 {
     /// <summary>
-    /// Определяет, где лежат limesh.py, user_profile_info.txt, today.json и tomorrow.json.
-    /// В режиме разработки это папка проекта, в опубликованном приложении — папка данных.
+    /// Определяет, где лежат limesh.py, error_checker.py, user_profile_info.txt,
+    /// today.json и tomorrow.json. В режиме разработки это папка проекта,
+    /// в опубликованном приложении — папка данных приложения.
     /// </summary>
     public static class SchedulePaths
     {
         private const string ScriptFileName = "limesh.py";
+        private const string ErrorCheckerFileName = "error_checker.py";
+
+        private static readonly string[] BundledScripts =
+        {
+            ScriptFileName,
+            ErrorCheckerFileName
+        };
 
         public static string WorkingDirectory { get; } = ResolveWorkingDirectory();
 
@@ -17,6 +25,8 @@ namespace denmesh.Services
         public static string TomorrowFile => Path.Combine(WorkingDirectory, "tomorrow.json");
 
         public static string ScriptFile => Path.Combine(WorkingDirectory, ScriptFileName);
+
+        public static string ErrorCheckerFile => Path.Combine(WorkingDirectory, ErrorCheckerFileName);
 
         private static string ResolveWorkingDirectory()
         {
@@ -35,21 +45,32 @@ namespace denmesh.Services
             var appData = FileSystem.AppDataDirectory;
             Directory.CreateDirectory(appData);
 
-            var bundledScript = Path.Combine(AppContext.BaseDirectory, ScriptFileName);
-            var targetScript = Path.Combine(appData, ScriptFileName);
-            if (File.Exists(bundledScript) && !File.Exists(targetScript))
+            foreach (var fileName in BundledScripts)
             {
-                try
+                var bundledScript = Path.Combine(AppContext.BaseDirectory, fileName);
+                var targetScript = Path.Combine(appData, fileName);
+
+                if (File.Exists(bundledScript) && !File.Exists(targetScript))
                 {
-                    File.Copy(bundledScript, targetScript);
-                }
-                catch
-                {
-                    // Если скопировать не удалось, ниже вернём путь рядом с exe.
+                    try
+                    {
+                        File.Copy(bundledScript, targetScript);
+                    }
+                    catch
+                    {
+                        // Если скопировать не удалось, ниже вернём путь рядом с exe.
+                    }
                 }
             }
 
-            if (!File.Exists(targetScript) && File.Exists(bundledScript))
+            var allInAppData = BundledScripts.All(
+                fileName => File.Exists(Path.Combine(appData, fileName)));
+            if (allInAppData)
+                return appData;
+
+            var allBesideExe = BundledScripts.All(
+                fileName => File.Exists(Path.Combine(AppContext.BaseDirectory, fileName)));
+            if (allBesideExe)
                 return AppContext.BaseDirectory;
 
             return appData;

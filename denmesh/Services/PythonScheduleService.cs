@@ -63,61 +63,27 @@ namespace denmesh.Services
 
             try
             {
-                var python = await FindPythonAsync(cancellationToken);
+                var (python, prepareError) = await EnsurePythonReadyAsync(cancellationToken);
                 if (python is null)
                 {
-                    error = "Python не найден. Установите Python и добавьте его в PATH.";
+                    error = prepareError;
+                }
+                else if (!File.Exists(SchedulePaths.ScriptFile))
+                {
+                    error = $"Файл скрипта не найден: {SchedulePaths.ScriptFile}";
                 }
                 else
                 {
-                    var workingDirectory = SchedulePaths.WorkingDirectory;
-
-                    var importCheck = await RunProcessAsync(
+                    var run = await RunProcessAsync(
                         python,
-                        new[] { "-c", "import schoolmospy" },
-                        workingDirectory,
+                        BuildScriptArguments(debugDate),
+                        SchedulePaths.WorkingDirectory,
                         cancellationToken,
-                        timeoutSeconds: 60);
+                        timeoutSeconds: 180);
 
-                    if (importCheck.ExitCode != 0)
-                    {
-                        var install = await RunProcessAsync(
-                            python,
-                            new[]
-                            {
-                                "-m", "pip", "install", "--disable-pip-version-check", "schoolmospy"
-                            },
-                            workingDirectory,
-                            cancellationToken,
-                            timeoutSeconds: 300);
-
-                        if (install.ExitCode != 0)
-                        {
-                            warning = "Не удалось установить библиотеку schoolmospy. " +
-                                      FirstMeaningfulLine(install.Error, install.Output);
-                        }
-                    }
-
-                    if (warning is null)
-                    {
-                        if (!File.Exists(SchedulePaths.ScriptFile))
-                        {
-                            error = $"Файл скрипта не найден: {SchedulePaths.ScriptFile}";
-                        }
-                        else
-                        {
-                            var run = await RunProcessAsync(
-                                python,
-                                BuildScriptArguments(debugDate),
-                                workingDirectory,
-                                cancellationToken,
-                                timeoutSeconds: 180);
-
-                            if (run.ExitCode != 0)
-                                warning = "Скрипт завершился с ошибкой: " +
-                                          FirstMeaningfulLine(run.Error, run.Output);
-                        }
-                    }
+                    if (run.ExitCode != 0)
+                        warning = "Скрипт завершился с ошибкой: " +
+                                  FirstMeaningfulLine(run.Error, run.Output);
                 }
             }
             catch (OperationCanceledException)
@@ -145,6 +111,43 @@ namespace denmesh.Services
             }
 
             return new ScheduleResult(today, tomorrow, error, warning);
+        }
+
+        /// <summary>
+        /// Находит Python и при необходимости устанавливает schoolmospy.
+        /// </summary>
+        internal static async Task<(string? Python, string? Error)> EnsurePythonReadyAsync(
+            CancellationToken cancellationToken)
+        {
+            var python = await FindPythonAsync(cancellationToken);
+            if (python is null)
+                return (null, "Python не найден. Установите Python и добавьте его в PATH.");
+
+            var importCheck = await RunProcessAsync(
+                python,
+                new[] { "-c", "import schoolmospy" },
+                SchedulePaths.WorkingDirectory,
+                cancellationToken,
+                timeoutSeconds: 60);
+
+            if (importCheck.ExitCode == 0)
+                return (python, null);
+
+            var install = await RunProcessAsync(
+                python,
+                new[] { "-m", "pip", "install", "--disable-pip-version-check", "schoolmospy" },
+                SchedulePaths.WorkingDirectory,
+                cancellationToken,
+                timeoutSeconds: 300);
+
+            if (install.ExitCode != 0)
+            {
+                return (null,
+                    "Не удалось установить библиотеку schoolmospy. " +
+                    FirstMeaningfulLine(install.Error, install.Output));
+            }
+
+            return (python, null);
         }
 
         private static bool TryReadJson(string path, List<Lesson> target, ref string? error)
@@ -187,12 +190,13 @@ namespace denmesh.Services
         private static Task<string?> FindPythonAsync(CancellationToken cancellationToken)
             => Task.FromResult<string?>(null);
 
-        private static Task<ProcessResult> RunProcessAsync(
+        internal static Task<ProcessResult> RunProcessAsync(
             string fileName,
             IReadOnlyList<string> arguments,
             string workingDirectory,
             CancellationToken cancellationToken,
-            int timeoutSeconds)
+            int timeoutSeconds,
+            IReadOnlyDictionary<string, string>? environment = null)
             => throw new PlatformNotSupportedException();
 #else
         private static async Task<string?> FindPythonAsync(CancellationToken cancellationToken)
@@ -220,12 +224,13 @@ namespace denmesh.Services
             return null;
         }
 
-        private static async Task<ProcessResult> RunProcessAsync(
+        internal static async Task<ProcessResult> RunProcessAsync(
             string fileName,
             IReadOnlyList<string> arguments,
             string workingDirectory,
             CancellationToken cancellationToken,
-            int timeoutSeconds)
+            int timeoutSeconds,
+            IReadOnlyDictionary<string, string>? environment = null)
         {
             var startInfo = new ProcessStartInfo
             {
@@ -245,6 +250,12 @@ namespace denmesh.Services
             // Чтобы русские сообщения из Python читались корректно.
             startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
             startInfo.Environment["PYTHONUTF8"] = "1";
+
+            if (environment is not null)
+            {
+                foreach (var pair in environment)
+                    startInfo.Environment[pair.Key] = pair.Value;
+            }
 
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start())
@@ -299,7 +310,7 @@ namespace denmesh.Services
             }
         }
 
-        private static string FirstMeaningfulLine(string? primary, string? fallback)
+        internal static string FirstMeaningfulLine(string? primary, string? fallback)
         {
             foreach (var text in new[] { primary, fallback })
             {
@@ -317,6 +328,6 @@ namespace denmesh.Services
             return "неизвестная ошибка.";
         }
 
-        private sealed record ProcessResult(int ExitCode, string Output, string Error);
+        internal sealed record ProcessResult(int ExitCode, string Output, string Error);
     }
 }
