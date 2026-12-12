@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="denmesh.Pages.ProfileSetupPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    Title="Добро пожаловать"
+    Shell.NavBarIsVisible="False">
+
+    <ScrollView>
+        <Grid Padding="24,48">
+            <VerticalStackLayout
+                MaximumWidthRequest="560"
+                HorizontalOptions="Center"
+                Spacing="20">
+
+                <Image
+                    Source="dotnet_bot.png"
+                    HeightRequest="130"
+                    Aspect="AspectFit"
+                    SemanticProperties.Description="Приветственная картинка" />
+
+                <Label
+                    Text="Добро пожаловать!"
+                    Style="{StaticResource Headline}"
+                    SemanticProperties.HeadingLevel="Level1" />
+
+                <Label
+                    Text="Введите токен, чтобы приложение могло загрузить расписание."
+                    FontSize="15"
+                    HorizontalTextAlignment="Center"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+
+                <Border
+                    Padding="18"
+                    StrokeShape="RoundRectangle 16"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Токен" FontAttributes="Bold" FontSize="14" />
+                        <Border
+                            Padding="10,0"
+                            StrokeShape="RoundRectangle 10"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}">
+                            <Entry
+                                x:Name="TokenEntry"
+                                Placeholder="Вставьте токен из личного кабинета"
+                                IsSpellCheckEnabled="False"
+                                IsTextPredictionEnabled="False"
+                                ClearButtonVisibility="WhileEditing" />
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button
+                    x:Name="SaveButton"
+                    Text="Сохранить и открыть расписание"
+                    Clicked="OnSaveClicked" />
+
+                <Label
+                    x:Name="ErrorLabel"
+                    IsVisible="False"
+                    TextColor="#D32F2F"
+                    FontSize="13"
+                    HorizontalTextAlignment="Center" />
+
+                <Label
+                    Text="Данные сохраняются локально в файл user_profile_info.txt"
+                    FontSize="12"
+                    HorizontalTextAlignment="Center"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+            </VerticalStackLayout>
+        </Grid>
+    </ScrollView>
+</ContentPage>

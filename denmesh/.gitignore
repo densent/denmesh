@@ -1,0 +1,16 @@
+# Build outputs
+bin/
+obj/
+
+# User-specific files
+.vs/
+*.user
+*.suo
+
+# OS-generated files
+.DS_Store
+
+# App runtime data (personal token and generated schedule)
+user_profile_info.txt
+today.json
+tomorrow.json

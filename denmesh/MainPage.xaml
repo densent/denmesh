@@ -1,0 +1,232 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="denmesh.MainPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:denmesh.Models"
+    Title="Расписание"
+    Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <DataTemplate x:Key="LessonTemplate" x:DataType="models:Lesson">
+            <Border
+                Margin="0,0,0,8"
+                Padding="12"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 12"
+                BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray950}}"
+                Opacity="{Binding RowOpacity}">
+                <Grid ColumnDefinitions="76,*" ColumnSpacing="10">
+
+                    <Label
+                        Grid.Column="0"
+                        Text="{Binding TimeText}"
+                        FontAttributes="Bold"
+                        FontSize="15"
+                        HorizontalTextAlignment="Center"
+                        VerticalOptions="Start" />
+
+                    <VerticalStackLayout Grid.Column="1" Spacing="3">
+                        <Label
+                            Text="{Binding Subject}"
+                            FontAttributes="Bold"
+                            FontSize="16" />
+
+                        <Label
+                            Text="{Binding LessonTypeText}"
+                            IsVisible="{Binding HasLessonType}"
+                            FontSize="12"
+                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+
+                        <Label
+                            Text="{Binding RoomText}"
+                            IsVisible="{Binding HasRoom}"
+                            FontSize="13"
+                            TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+
+                        <Label
+                            Text="{Binding HomeworkText}"
+                            IsVisible="{Binding HasHomework}"
+                            FontSize="13"
+                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+
+                        <HorizontalStackLayout Spacing="6" Margin="0,4,0,0">
+                            <Border
+                                IsVisible="{Binding Cancelled}"
+                                StrokeThickness="0"
+                                Padding="8,2"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="#D32F2F">
+                                <Label Text="Отменено" TextColor="White" FontSize="11" />
+                            </Border>
+
+                            <Border
+                                IsVisible="{Binding Replaced}"
+                                StrokeThickness="0"
+                                Padding="8,2"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="#F9A825">
+                                <Label Text="Замена" TextColor="Black" FontSize="11" />
+                            </Border>
+
+                            <Border
+                                IsVisible="{Binding HasCdz}"
+                                StrokeThickness="0"
+                                Padding="8,2"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="{StaticResource Primary}">
+                                <Label Text="СДЗ" TextColor="White" FontSize="11" />
+                            </Border>
+
+                            <Border
+                                IsVisible="{Binding HasAttachments}"
+                                StrokeThickness="0"
+                                Padding="8,2"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="#1565C0">
+                                <Label Text="Файлы" TextColor="White" FontSize="11" />
+                            </Border>
+
+                            <Border
+                                IsVisible="{Binding IsDone}"
+                                StrokeThickness="0"
+                                Padding="8,2"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="#2E7D32">
+                                <Label Text="Выполнено" TextColor="White" FontSize="11" />
+                            </Border>
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*" Padding="16" RowSpacing="8">
+
+        <Grid
+            Grid.Row="0"
+            ColumnDefinitions="*,Auto"
+            RowDefinitions="Auto,Auto,Auto"
+            ColumnSpacing="12">
+            <VerticalStackLayout Grid.Row="0" Grid.Column="0" Spacing="2">
+                <Label Text="Расписание" FontSize="28" FontAttributes="Bold" />
+                <Label
+                    x:Name="StatusLabel"
+                    Text="Загрузка…"
+                    FontSize="13"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+            </VerticalStackLayout>
+
+            <Button
+                x:Name="RefreshButton"
+                Grid.Row="0"
+                Grid.Column="1"
+                Text="Обновить"
+                Clicked="OnRefreshClicked"
+                VerticalOptions="Center" />
+
+            <Grid
+                Grid.Row="1"
+                Grid.ColumnSpan="2"
+                ColumnDefinitions="Auto,Auto,*"
+                ColumnSpacing="8"
+                Margin="0,6,0,0">
+                <CheckBox
+                    x:Name="DebugModeCheckBox"
+                    Grid.Column="0"
+                    CheckedChanged="OnDebugModeChanged"
+                    VerticalOptions="Center" />
+                <Label
+                    Grid.Column="1"
+                    Text="Режим отладки"
+                    FontSize="14"
+                    VerticalOptions="Center" />
+                <Border
+                    x:Name="DebugDateContainer"
+                    Grid.Column="2"
+                    IsVisible="False"
+                    Padding="10,0"
+                    StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}">
+                    <Entry
+                        x:Name="DebugDateEntry"
+                        Placeholder="2026-12-9"
+                        MaximumWidthRequest="180"
+                        HorizontalOptions="End"
+                        IsSpellCheckEnabled="False"
+                        IsTextPredictionEnabled="False"
+                        Completed="OnDebugDateCompleted" />
+                </Border>
+            </Grid>
+
+            <ActivityIndicator
+                x:Name="BusyIndicator"
+                Grid.Row="2"
+                Grid.ColumnSpan="2"
+                IsRunning="False"
+                IsVisible="False"
+                HorizontalOptions="Start"
+                HeightRequest="18" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Spacing="18" Padding="0,6,0,24">
+
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout Spacing="1">
+                        <Label
+                            x:Name="TodayTitle"
+                            Text="Сегодня"
+                            FontSize="21"
+                            FontAttributes="Bold"
+                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Label
+                            x:Name="TodaySubtitle"
+                            FontSize="12"
+                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout
+                        x:Name="TodayList"
+                        Spacing="0"
+                        BindableLayout.ItemTemplate="{StaticResource LessonTemplate}" />
+
+                    <Label
+                        x:Name="TodayEmpty"
+                        Text="На сегодня занятий нет."
+                        FontSize="14"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
+                        IsVisible="False" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout Spacing="1">
+                        <Label
+                            x:Name="TomorrowTitle"
+                            Text="Завтра"
+                            FontSize="21"
+                            FontAttributes="Bold"
+                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        <Label
+                            x:Name="TomorrowSubtitle"
+                            FontSize="12"
+                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout
+                        x:Name="TomorrowList"
+                        Spacing="0"
+                        BindableLayout.ItemTemplate="{StaticResource LessonTemplate}" />
+
+                    <Label
+                        x:Name="TomorrowEmpty"
+                        Text="На завтра занятий нет."
+                        FontSize="14"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
+                        IsVisible="False" />
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>
