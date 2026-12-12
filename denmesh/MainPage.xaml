@@ -171,61 +171,71 @@
         </Grid>
 
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Spacing="18" Padding="0,6,0,24">
+            <VerticalStackLayout Spacing="12" Padding="0,6,0,24">
 
-                <VerticalStackLayout Spacing="8">
-                    <VerticalStackLayout Spacing="1">
+                <Grid
+                    ColumnDefinitions="Auto,*,Auto"
+                    ColumnSpacing="10"
+                    VerticalOptions="Center">
+                    <Button
+                        x:Name="PreviousDayButton"
+                        Grid.Column="0"
+                        Text="←"
+                        FontSize="22"
+                        Padding="0"
+                        WidthRequest="46"
+                        HeightRequest="46"
+                        CornerRadius="23"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                        Clicked="OnPreviousDayClicked"
+                        SemanticProperties.Description="Предыдущий день" />
+
+                    <VerticalStackLayout
+                        Grid.Column="1"
+                        Spacing="1"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Center">
                         <Label
-                            x:Name="TodayTitle"
+                            x:Name="DayTitle"
                             Text="Сегодня"
                             FontSize="21"
                             FontAttributes="Bold"
+                            HorizontalTextAlignment="Center"
                             TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                         <Label
-                            x:Name="TodaySubtitle"
+                            x:Name="DaySubtitle"
                             FontSize="12"
+                            HorizontalTextAlignment="Center"
                             TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
                     </VerticalStackLayout>
 
-                    <VerticalStackLayout
-                        x:Name="TodayList"
-                        Spacing="0"
-                        BindableLayout.ItemTemplate="{StaticResource LessonTemplate}" />
+                    <Button
+                        x:Name="NextDayButton"
+                        Grid.Column="2"
+                        Text="→"
+                        FontSize="22"
+                        Padding="0"
+                        WidthRequest="46"
+                        HeightRequest="46"
+                        CornerRadius="23"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                        Clicked="OnNextDayClicked"
+                        SemanticProperties.Description="Следующий день" />
+                </Grid>
 
-                    <Label
-                        x:Name="TodayEmpty"
-                        Text="На сегодня занятий нет."
-                        FontSize="14"
-                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
-                        IsVisible="False" />
-                </VerticalStackLayout>
+                <VerticalStackLayout
+                    x:Name="DayList"
+                    Spacing="0"
+                    BindableLayout.ItemTemplate="{StaticResource LessonTemplate}" />
 
-                <VerticalStackLayout Spacing="8">
-                    <VerticalStackLayout Spacing="1">
-                        <Label
-                            x:Name="TomorrowTitle"
-                            Text="Завтра"
-                            FontSize="21"
-                            FontAttributes="Bold"
-                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Label
-                            x:Name="TomorrowSubtitle"
-                            FontSize="12"
-                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
-                    </VerticalStackLayout>
-
-                    <VerticalStackLayout
-                        x:Name="TomorrowList"
-                        Spacing="0"
-                        BindableLayout.ItemTemplate="{StaticResource LessonTemplate}" />
-
-                    <Label
-                        x:Name="TomorrowEmpty"
-                        Text="На завтра занятий нет."
-                        FontSize="14"
-                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
-                        IsVisible="False" />
-                </VerticalStackLayout>
+                <Label
+                    x:Name="DayEmpty"
+                    Text="Занятий нет."
+                    FontSize="14"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
+                    IsVisible="False" />
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

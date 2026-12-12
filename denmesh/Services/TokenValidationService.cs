@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace denmesh.Services
 {
     public sealed record TokenValidationResult(
@@ -21,7 +19,7 @@ namespace denmesh.Services
     }
 
     /// <summary>
-    /// Проверяет токен через error_checker.py до сохранения профиля.
+    /// Проверяет токен запросом к API school.mos.ru до сохранения профиля.
     /// </summary>
     public static class TokenValidationService
     {
@@ -39,76 +37,32 @@ namespace denmesh.Services
                     "Введите токен, чтобы продолжить.");
             }
 
-            // На мобильных платформах нельзя запустить Python, поэтому не блокируем сохранение.
-            if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
-                return TokenValidationResult.Valid();
-
             try
             {
-                var (python, prepareError) = await PythonScheduleService
-                    .EnsurePythonReadyAsync(cancellationToken);
-
-                if (python is null)
-                {
-                    return TokenValidationResult.Invalid(
-                        "PYTHON",
-                        null,
-                        "Python недоступен",
-                        prepareError ?? "Не удалось подготовить Python для проверки токена.");
-                }
-
-                if (!File.Exists(SchedulePaths.ErrorCheckerFile))
-                {
-                    return TokenValidationResult.Invalid(
-                        "SCRIPT",
-                        null,
-                        "Скрипт проверки не найден",
-                        $"Файл не найден: {SchedulePaths.ErrorCheckerFile}");
-                }
-
-                var run = await PythonScheduleService.RunProcessAsync(
-                    python,
-                    new[] { SchedulePaths.ErrorCheckerFile },
-                    SchedulePaths.WorkingDirectory,
-                    cancellationToken,
-                    timeoutSeconds: 60,
-                    environment: new Dictionary<string, string>
-                    {
-                        ["MOS_TOKEN"] = trimmedToken
-                    });
-
-                if (TryParseOutput(run.Output, out var payload))
-                {
-                    var result = FromPayload(payload);
-                    if (!result.IsValid && string.IsNullOrWhiteSpace(result.Message))
-                    {
-                        result = result with
-                        {
-                            Message = PythonScheduleService.FirstMeaningfulLine(
-                                run.Error,
-                                run.Output)
-                        };
-                    }
-
-                    return result;
-                }
-
-                if (run.ExitCode == -1)
-                {
-                    return TokenValidationResult.Invalid(
-                        "TIMEOUT",
-                        null,
-                        "Сервер не отвечает",
-                        "Превышено время ожидания проверки токена. Попробуйте ещё раз.");
-                }
-
-                return TokenValidationResult.Invalid(
-                    "SCRIPT",
-                    null,
-                    "Ошибка проверки токена",
-                    PythonScheduleService.FirstMeaningfulLine(run.Error, run.Output));
+                await MosApiClient.CheckTokenAsync(trimmedToken, cancellationToken);
+                return TokenValidationResult.Valid();
             }
-            catch (OperationCanceledException)
+            catch (MosApiException ex)
+            {
+                return FromApiError(ex);
+            }
+            catch (TimeoutException)
+            {
+                return TokenValidationResult.Invalid(
+                    "TIMEOUT",
+                    null,
+                    "Сервер не отвечает",
+                    "Превышено время ожидания проверки токена. Попробуйте ещё раз.");
+            }
+            catch (HttpRequestException ex)
+            {
+                return TokenValidationResult.Invalid(
+                    "NETWORK",
+                    null,
+                    "Нет связи с сервером",
+                    $"Не удалось подключиться к school.mos.ru: {ex.Message}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return TokenValidationResult.Invalid(
                     "CANCELED",
@@ -126,59 +80,52 @@ namespace denmesh.Services
             }
         }
 
-        private static bool TryParseOutput(string output, out JsonElement payload)
+        private static TokenValidationResult FromApiError(MosApiException exception)
         {
-            foreach (var line in output.Split('\n').Reverse())
+            return exception.StatusCode switch
             {
-                var trimmed = line.Trim();
-                if (trimmed.Length == 0)
-                    continue;
-
-                try
-                {
-                    using var document = JsonDocument.Parse(trimmed);
-                    payload = document.RootElement.Clone();
-                    return true;
-                }
-                catch (JsonException)
-                {
-                    // Строка не является JSON — пропускаем.
-                }
-            }
-
-            payload = default;
-            return false;
+                401 => TokenValidationResult.Invalid(
+                    "AUTH",
+                    401,
+                    "Ошибка авторизации",
+                    "Токен недействителен или истёк. Получите новый токен и попробуйте снова."),
+                403 => TokenValidationResult.Invalid(
+                    "FORBIDDEN",
+                    403,
+                    "Доступ запрещён",
+                    "Сервер отклонил запрос. Проверьте, что токен получен для роли ученика."),
+                404 => TokenValidationResult.Invalid(
+                    "NOT_FOUND",
+                    404,
+                    "Профиль не найден",
+                    "Сервер не нашёл профиль по указанному токену."),
+                >= 500 => TokenValidationResult.Invalid(
+                    "SERVER",
+                    exception.StatusCode,
+                    "Ошибка сервера",
+                    "Сервер school.mos.ru временно недоступен. Попробуйте позже."),
+                200 => TokenValidationResult.Invalid(
+                    "INVALID_RESPONSE",
+                    200,
+                    "Некорректный ответ сервера",
+                    "Сервер вернул ответ в неожиданном формате."),
+                _ => TokenValidationResult.Invalid(
+                    "HTTP",
+                    exception.StatusCode,
+                    $"Ошибка запроса ({exception.StatusCode})",
+                    DescribeBody(exception.ResponseBody))
+            };
         }
 
-        private static TokenValidationResult FromPayload(JsonElement payload)
+        private static string DescribeBody(string? body)
         {
-            var isOk = payload.TryGetProperty("ok", out var okElement)
-                       && okElement.ValueKind == JsonValueKind.True;
+            var details = body?.Trim() ?? string.Empty;
+            if (details.Length > 300)
+                details = details[..300] + "…";
 
-            if (isOk)
-                return TokenValidationResult.Valid();
-
-            var code = GetString(payload, "code") ?? "UNKNOWN";
-            var title = GetString(payload, "title") ?? "Ошибка проверки токена";
-            var message = GetString(payload, "message") ?? string.Empty;
-
-            int? statusCode = null;
-            if (payload.TryGetProperty("status_code", out var statusElement)
-                && statusElement.ValueKind == JsonValueKind.Number
-                && statusElement.TryGetInt32(out var parsedStatus))
-            {
-                statusCode = parsedStatus;
-            }
-
-            return TokenValidationResult.Invalid(code, statusCode, title, message);
-        }
-
-        private static string? GetString(JsonElement element, string propertyName)
-        {
-            return element.TryGetProperty(propertyName, out var property)
-                   && property.ValueKind == JsonValueKind.String
-                ? property.GetString()
-                : null;
+            return details.Length > 0
+                ? details
+                : "Сервер вернул неожиданный ответ.";
         }
     }
 }

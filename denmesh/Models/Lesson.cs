@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace denmesh.Models
 {
     /// <summary>
-    /// Один урок из today.json / tomorrow.json.
+    /// Один урок расписания.
     /// </summary>
     public class Lesson
     {

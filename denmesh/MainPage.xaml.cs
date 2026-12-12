@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using denmesh.Models;
 using denmesh.Services;
 
 namespace denmesh
@@ -8,6 +9,10 @@ namespace denmesh
         private static readonly CultureInfo RussianCulture = CultureInfo.GetCultureInfo("ru-RU");
         private static readonly string[] DebugDateFormats = { "yyyy-M-d" };
 
+        private IReadOnlyList<Lesson> _firstDay = Array.Empty<Lesson>();
+        private IReadOnlyList<Lesson> _secondDay = Array.Empty<Lesson>();
+        private int _selectedDayIndex;
+
         private bool _isLoading;
         private bool _loadedOnce;
         private DateOnly? _appliedDebugDate;
@@ -15,7 +20,7 @@ namespace denmesh
         public MainPage()
         {
             InitializeComponent();
-            UpdateSectionTitles(null);
+            UpdateDisplayedDay();
         }
 
         protected override async void OnAppearing()
@@ -59,6 +64,24 @@ namespace denmesh
             }
         }
 
+        private void OnPreviousDayClicked(object? sender, EventArgs e)
+        {
+            if (_selectedDayIndex == 0)
+                return;
+
+            _selectedDayIndex = 0;
+            UpdateDisplayedDay();
+        }
+
+        private void OnNextDayClicked(object? sender, EventArgs e)
+        {
+            if (_selectedDayIndex == 1)
+                return;
+
+            _selectedDayIndex = 1;
+            UpdateDisplayedDay();
+        }
+
         private async Task RefreshFromUiAsync()
         {
             if (DebugModeCheckBox.IsChecked)
@@ -90,16 +113,17 @@ namespace denmesh
 
             try
             {
-                var result = await PythonScheduleService.RefreshAsync(debugDate);
+                var result = await ScheduleService.RefreshAsync(debugDate);
 
-                BindableLayout.SetItemsSource(TodayList, result.Today);
-                BindableLayout.SetItemsSource(TomorrowList, result.Tomorrow);
+                _firstDay = result.Today;
+                _secondDay = result.Tomorrow;
 
-                TodayEmpty.IsVisible = result.Today.Count == 0;
-                TomorrowEmpty.IsVisible = result.Tomorrow.Count == 0;
+                // При смене даты/режима показываем первый день.
+                if (debugDate != _appliedDebugDate)
+                    _selectedDayIndex = 0;
 
-                UpdateSectionTitles(debugDate);
                 _appliedDebugDate = debugDate;
+                UpdateDisplayedDay();
 
                 if (!string.IsNullOrWhiteSpace(result.Error))
                 {
@@ -127,28 +151,36 @@ namespace denmesh
             }
         }
 
-        private void UpdateSectionTitles(DateOnly? debugDate)
+        private void UpdateDisplayedDay()
         {
-            var firstDate = debugDate ?? DateOnly.FromDateTime(DateTime.Today);
-            var secondDate = firstDate.AddDays(1);
+            var firstDate = _appliedDebugDate ?? DateOnly.FromDateTime(DateTime.Today);
+            var selectedDate = firstDate.AddDays(_selectedDayIndex);
+            var lessons = _selectedDayIndex == 0 ? _firstDay : _secondDay;
 
-            if (debugDate is not null)
+            BindableLayout.SetItemsSource(DayList, lessons);
+            DayEmpty.IsVisible = lessons.Count == 0;
+
+            if (_appliedDebugDate is not null)
             {
-                TodayTitle.Text = $"Отладка · {FormatDate(firstDate)}";
-                TomorrowTitle.Text = $"Отладка · {FormatDate(secondDate)}";
-                TodayEmpty.Text = "На выбранную дату занятий нет.";
-                TomorrowEmpty.Text = "На следующий день занятий нет.";
+                DayTitle.Text = $"Отладка · {FormatDate(selectedDate)}";
+                DayEmpty.Text = _selectedDayIndex == 0
+                    ? "На выбранную дату занятий нет."
+                    : "На следующий день занятий нет.";
             }
             else
             {
-                TodayTitle.Text = $"Сегодня · {FormatDate(firstDate)}";
-                TomorrowTitle.Text = $"Завтра · {FormatDate(secondDate)}";
-                TodayEmpty.Text = "На сегодня занятий нет.";
-                TomorrowEmpty.Text = "На завтра занятий нет.";
+                DayTitle.Text = _selectedDayIndex == 0
+                    ? $"Сегодня · {FormatDate(selectedDate)}"
+                    : $"Завтра · {FormatDate(selectedDate)}";
+                DayEmpty.Text = _selectedDayIndex == 0
+                    ? "На сегодня занятий нет."
+                    : "На завтра занятий нет.";
             }
 
-            TodaySubtitle.Text = Capitalize(firstDate.ToString("dddd", RussianCulture));
-            TomorrowSubtitle.Text = Capitalize(secondDate.ToString("dddd", RussianCulture));
+            DaySubtitle.Text = Capitalize(selectedDate.ToString("dddd", RussianCulture));
+
+            PreviousDayButton.IsEnabled = _selectedDayIndex > 0;
+            NextDayButton.IsEnabled = _selectedDayIndex < 1;
         }
 
         private static string FormatDate(DateOnly date) =>
