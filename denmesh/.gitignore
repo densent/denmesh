@@ -12,5 +12,4 @@ obj/
 
 # App runtime data (personal token and generated schedule)
 user_profile_info.txt
-today.json
-tomorrow.json
+week_lessons.json

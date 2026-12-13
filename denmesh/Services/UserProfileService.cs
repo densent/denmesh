@@ -68,5 +68,23 @@ namespace denmesh.Services
                 builder.ToString(),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
+
+        /// <summary>
+        /// Удаляет файл с токеном. Возвращает false, если файл удалить не удалось.
+        /// </summary>
+        public static bool TryDelete()
+        {
+            try
+            {
+                if (File.Exists(SchedulePaths.ProfileFile))
+                    File.Delete(SchedulePaths.ProfileFile);
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }

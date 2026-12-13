@@ -1,7 +1,7 @@
 namespace denmesh.Services
 {
     /// <summary>
-    /// Определяет, где лежат user_profile_info.txt, today.json и tomorrow.json.
+    /// Определяет, где лежат user_profile_info.txt и week_lessons.json.
     /// В режиме разработки это папка проекта, в опубликованном приложении — папка данных.
     /// </summary>
     public static class SchedulePaths
@@ -10,9 +10,7 @@ namespace denmesh.Services
 
         public static string ProfileFile => Path.Combine(WorkingDirectory, "user_profile_info.txt");
 
-        public static string TodayFile => Path.Combine(WorkingDirectory, "today.json");
-
-        public static string TomorrowFile => Path.Combine(WorkingDirectory, "tomorrow.json");
+        public static string WeekFile => Path.Combine(WorkingDirectory, "week_lessons.json");
 
         private static string ResolveWorkingDirectory()
         {

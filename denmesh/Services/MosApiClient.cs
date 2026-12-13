@@ -33,6 +33,14 @@ namespace denmesh.Services
         long StudentId,
         string ContingentGuid);
 
+    public sealed record MosMark(
+        string? Value,
+        string? Comment,
+        double? Weight,
+        string? ControlFormName,
+        string? Date,
+        long? SubjectId);
+
     public sealed record MosEvent(
         long? SubjectId,
         string? SubjectName,
@@ -43,7 +51,8 @@ namespace denmesh.Services
         bool Cancelled,
         bool Replaced,
         string? LessonType,
-        IReadOnlyList<string> HomeworkDescriptions);
+        IReadOnlyList<string> HomeworkDescriptions,
+        IReadOnlyList<MosMark> Marks);
 
     public sealed record MosHomework(
         long? SubjectId,
@@ -123,19 +132,20 @@ namespace denmesh.Services
         }
 
         /// <summary>
-        /// Загружает события (уроки) по contingent_guid ребёнка за один день.
+        /// Загружает события (уроки) по contingent_guid ребёнка за диапазон дат.
         /// </summary>
         public static async Task<IReadOnlyList<MosEvent>> GetEventsAsync(
             string token,
             long profileId,
             string contingentGuid,
-            DateOnly date,
+            DateOnly fromDate,
+            DateOnly toDate,
             CancellationToken cancellationToken = default)
         {
             var query = new Dictionary<string, string>
             {
-                ["begin_date"] = FormatDate(date),
-                ["end_date"] = FormatDate(date),
+                ["begin_date"] = FormatDate(fromDate),
+                ["end_date"] = FormatDate(toDate),
                 ["person_ids"] = contingentGuid,
                 ["expand"] = "marks,homework,absence_reason_id,health_status,nonattendance_reason_id",
                 ["source_types"] = "PLAN,AE,EC,EVENTS,AFISHA,ORGANIZER,OLYMPIAD,PROF"
@@ -189,25 +199,27 @@ namespace denmesh.Services
                     GetBool(element, "cancelled"),
                     GetBool(element, "replaced"),
                     GetString(element, "lesson_type"),
-                    GetHomeworkDescriptions(element)));
+                    GetHomeworkDescriptions(element),
+                    GetMarks(element)));
             }
 
             return events;
         }
 
         /// <summary>
-        /// Загружает домашние задания за один день.
+        /// Загружает домашние задания за диапазон дат.
         /// </summary>
         public static async Task<IReadOnlyList<MosHomework>> GetHomeworksAsync(
             string token,
             long studentId,
-            DateOnly date,
+            DateOnly fromDate,
+            DateOnly toDate,
             CancellationToken cancellationToken = default)
         {
             var query = new Dictionary<string, string>
             {
-                ["from"] = FormatDate(date),
-                ["to"] = FormatDate(date),
+                ["from"] = FormatDate(fromDate),
+                ["to"] = FormatDate(toDate),
                 ["student_id"] = studentId.ToString(CultureInfo.InvariantCulture)
             };
 
@@ -259,6 +271,71 @@ namespace denmesh.Services
             }
 
             return homeworks;
+        }
+
+        /// <summary>
+        /// Загружает оценки за диапазон дат вместе с формой контроля
+        /// (за что поставлена оценка: опрос, практическая работа, ЦДЗ и т. п.).
+        /// </summary>
+        public static async Task<IReadOnlyList<MosMark>> GetMarksAsync(
+            string token,
+            long studentId,
+            DateOnly fromDate,
+            DateOnly toDate,
+            CancellationToken cancellationToken = default)
+        {
+            var query = new Dictionary<string, string>
+            {
+                ["from"] = FormatDate(fromDate),
+                ["to"] = FormatDate(toDate),
+                ["student_id"] = studentId.ToString(CultureInfo.InvariantCulture)
+            };
+
+            using var document = await GetJsonAsync(
+                token,
+                studentId,
+                "/api/family/web/v1/marks",
+                query,
+                extraHeaders: null,
+                cancellationToken);
+
+            var root = document.RootElement;
+            var array = root.ValueKind == JsonValueKind.Array
+                ? root
+                : TryGetArray(root, "payload");
+
+            if (array is null)
+                return Array.Empty<MosMark>();
+
+            var marks = new List<MosMark>(array.Value.GetArrayLength());
+
+            foreach (var element in array.Value.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                // Поведенческие отметки не относятся к урокам.
+                if (GetBool(element, "is_behavior_mark"))
+                    continue;
+
+                var value = GetString(element, "value") ?? GetMarkOrigin(element);
+                if (string.IsNullOrWhiteSpace(value))
+                    continue;
+
+                // Служебные отметки вроде «См» в результатах урока не показываем.
+                if (!value.Any(char.IsDigit))
+                    continue;
+
+                marks.Add(new MosMark(
+                    value,
+                    GetString(element, "comment"),
+                    GetDouble(element, "weight"),
+                    GetString(element, "control_form_name"),
+                    GetString(element, "date"),
+                    GetInt64(element, "subject_id")));
+            }
+
+            return marks;
         }
 
         private static async Task<JsonDocument> GetJsonAsync(
@@ -402,6 +479,61 @@ namespace denmesh.Services
             return result;
         }
 
+        private static IReadOnlyList<MosMark> GetMarks(JsonElement element)
+        {
+            if (!element.TryGetProperty("marks", out var marks)
+                || marks.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<MosMark>();
+            }
+
+            var result = new List<MosMark>();
+
+            foreach (var mark in marks.EnumerateArray())
+            {
+                if (mark.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                var value = GetString(mark, "value") ?? GetMarkOrigin(mark);
+                if (string.IsNullOrWhiteSpace(value))
+                    continue;
+
+                // Показываем только настоящие оценки, а не служебные отметки вроде «См».
+                if (!value.Any(char.IsDigit))
+                    continue;
+
+                result.Add(new MosMark(
+                    value,
+                    GetString(mark, "comment"),
+                    GetDouble(mark, "weight"),
+                    null,
+                    null,
+                    null));
+            }
+
+            return result;
+        }
+
+        private static string? GetMarkOrigin(JsonElement mark)
+        {
+            if (!mark.TryGetProperty("values", out var values)
+                || values.ValueKind != JsonValueKind.Array
+                || values.GetArrayLength() == 0)
+            {
+                return null;
+            }
+
+            var first = values[0];
+            if (first.ValueKind != JsonValueKind.Object
+                || !first.TryGetProperty("grade", out var grade)
+                || grade.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            return GetString(grade, "origin");
+        }
+
         private static JsonElement? TryGetObject(JsonElement element, string propertyName)
         {
             return element.ValueKind == JsonValueKind.Object
@@ -464,6 +596,31 @@ namespace denmesh.Services
                    && element.Value.ValueKind == JsonValueKind.Object
                    && element.Value.TryGetProperty(propertyName, out var property)
                    && property.ValueKind == JsonValueKind.True;
+        }
+
+        private static double? GetDouble(JsonElement? element, string propertyName)
+        {
+            if (element is null
+                || element.Value.ValueKind != JsonValueKind.Object
+                || !element.Value.TryGetProperty(propertyName, out var property))
+            {
+                return null;
+            }
+
+            if (property.ValueKind == JsonValueKind.Number && property.TryGetDouble(out var number))
+                return number;
+
+            if (property.ValueKind == JsonValueKind.String
+                && double.TryParse(
+                    property.GetString(),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out var parsed))
+            {
+                return parsed;
+            }
+
+            return null;
         }
 
         private static string Truncate(string value, int maxLength)

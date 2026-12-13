@@ -16,7 +16,7 @@
                 StrokeShape="RoundRectangle 12"
                 BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray950}}"
                 Opacity="{Binding RowOpacity}">
-                <Grid ColumnDefinitions="76,*" ColumnSpacing="10">
+                <Grid ColumnDefinitions="76,*,Auto" ColumnSpacing="10">
 
                     <Label
                         Grid.Column="0"
@@ -75,7 +75,7 @@
                                 Padding="8,2"
                                 StrokeShape="RoundRectangle 8"
                                 BackgroundColor="{StaticResource Primary}">
-                                <Label Text="СДЗ" TextColor="White" FontSize="11" />
+                                <Label Text="ЦДЗ" TextColor="White" FontSize="11" />
                             </Border>
 
                             <Border
@@ -97,8 +97,99 @@
                             </Border>
                         </HorizontalStackLayout>
                     </VerticalStackLayout>
+
+                    <Border
+                        Grid.Column="2"
+                        IsVisible="{Binding HasMarks}"
+                        StrokeThickness="0"
+                        Padding="8,4"
+                        StrokeShape="RoundRectangle 10"
+                        VerticalOptions="Start"
+                        BackgroundColor="{AppThemeBinding Light=#ECE9FF, Dark=#2A2540}"
+                        SemanticProperties.Description="{Binding MarksAccessibilityText}">
+                        <Label
+                            Text="{Binding MarksSummaryText}"
+                            FontSize="14"
+                            FontAttributes="Bold"
+                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    </Border>
+
+                    <Button
+                        Grid.ColumnSpan="3"
+                        BackgroundColor="Transparent"
+                        BorderWidth="0"
+                        Padding="0"
+                        Text=""
+                        Clicked="OnLessonClicked"
+                        CommandParameter="{Binding .}"
+                        SemanticProperties.Description="{Binding DetailsAccessibilityText}" />
                 </Grid>
             </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="DayTemplate" x:DataType="models:WeekDayItem">
+            <Grid WidthRequest="40">
+                <Border
+                    Padding="4,4"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 12"
+                    Stroke="{AppThemeBinding Light={StaticResource Gray300}, Dark={StaticResource Gray600}}"
+                    BackgroundColor="Transparent">
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                            <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#EEF1FF, Dark=#1E2233}" />
+                        </DataTrigger>
+                    </Border.Triggers>
+
+                    <VerticalStackLayout Spacing="1">
+                        <Label
+                            Text="{Binding DayName}"
+                            FontSize="11"
+                            HorizontalTextAlignment="Center">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsToday}" Value="True">
+                                    <Setter Property="TextColor" Value="#D32F2F" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Primary}" />
+                                    <Setter Property="FontAttributes" Value="Bold" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsWeekend}" Value="True">
+                                    <Setter Property="TextColor" Value="#D32F2F" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+
+                        <Label
+                            Text="{Binding DayNumber}"
+                            FontSize="15"
+                            FontAttributes="Bold"
+                            HorizontalTextAlignment="Center">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsToday}" Value="True">
+                                    <Setter Property="TextColor" Value="#D32F2F" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Primary}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsWeekend}" Value="True">
+                                    <Setter Property="TextColor" Value="#D32F2F" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button
+                    Text=""
+                    BackgroundColor="Transparent"
+                    BorderWidth="0"
+                    Padding="0"
+                    CommandParameter="{Binding Date}"
+                    Clicked="OnDayClicked"
+                    SemanticProperties.Description="{Binding AccessibilityText}" />
+            </Grid>
         </DataTemplate>
     </ContentPage.Resources>
 
@@ -107,7 +198,7 @@
         <Grid
             Grid.Row="0"
             ColumnDefinitions="*,Auto"
-            RowDefinitions="Auto,Auto,Auto"
+            RowDefinitions="Auto,Auto"
             ColumnSpacing="12">
             <VerticalStackLayout Grid.Row="0" Grid.Column="0" Spacing="2">
                 <Label Text="Расписание" FontSize="28" FontAttributes="Bold" />
@@ -118,51 +209,32 @@
                     TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
             </VerticalStackLayout>
 
-            <Button
-                x:Name="RefreshButton"
+            <VerticalStackLayout
                 Grid.Row="0"
                 Grid.Column="1"
-                Text="Обновить"
-                Clicked="OnRefreshClicked"
-                VerticalOptions="Center" />
-
-            <Grid
-                Grid.Row="1"
-                Grid.ColumnSpan="2"
-                ColumnDefinitions="Auto,Auto,*"
-                ColumnSpacing="8"
-                Margin="0,6,0,0">
-                <CheckBox
-                    x:Name="DebugModeCheckBox"
-                    Grid.Column="0"
-                    CheckedChanged="OnDebugModeChanged"
-                    VerticalOptions="Center" />
-                <Label
-                    Grid.Column="1"
-                    Text="Режим отладки"
+                Spacing="6"
+                VerticalOptions="Center">
+                <Button
+                    x:Name="RefreshButton"
+                    Text="Обновить"
                     FontSize="14"
-                    VerticalOptions="Center" />
-                <Border
-                    x:Name="DebugDateContainer"
-                    Grid.Column="2"
-                    IsVisible="False"
-                    Padding="10,0"
-                    StrokeShape="RoundRectangle 10"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}">
-                    <Entry
-                        x:Name="DebugDateEntry"
-                        Placeholder="2026-12-9"
-                        MaximumWidthRequest="180"
-                        HorizontalOptions="End"
-                        IsSpellCheckEnabled="False"
-                        IsTextPredictionEnabled="False"
-                        Completed="OnDebugDateCompleted" />
-                </Border>
-            </Grid>
+                    Padding="12,6"
+                    Clicked="OnRefreshClicked" />
+
+                <Button
+                    x:Name="ChangeTokenButton"
+                    Text="Обновить токен"
+                    FontSize="13"
+                    Padding="12,6"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}"
+                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                    Clicked="OnChangeTokenClicked"
+                    SemanticProperties.Description="Удалить токен и открыть экран приветствия" />
+            </VerticalStackLayout>
 
             <ActivityIndicator
                 x:Name="BusyIndicator"
-                Grid.Row="2"
+                Grid.Row="1"
                 Grid.ColumnSpan="2"
                 IsRunning="False"
                 IsVisible="False"
@@ -175,55 +247,70 @@
 
                 <Grid
                     ColumnDefinitions="Auto,*,Auto"
-                    ColumnSpacing="10"
+                    ColumnSpacing="8"
                     VerticalOptions="Center">
                     <Button
-                        x:Name="PreviousDayButton"
+                        x:Name="PreviousWeekButton"
                         Grid.Column="0"
-                        Text="←"
-                        FontSize="22"
+                        Text="‹"
+                        FontSize="26"
                         Padding="0"
-                        WidthRequest="46"
-                        HeightRequest="46"
-                        CornerRadius="23"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
                         BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}"
                         TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                        Clicked="OnPreviousDayClicked"
-                        SemanticProperties.Description="Предыдущий день" />
+                        Clicked="OnPreviousWeekClicked"
+                        SemanticProperties.Description="Предыдущая неделя" />
 
-                    <VerticalStackLayout
+                    <Label
+                        x:Name="WeekRangeLabel"
                         Grid.Column="1"
-                        Spacing="1"
-                        HorizontalOptions="Center"
-                        VerticalOptions="Center">
-                        <Label
-                            x:Name="DayTitle"
-                            Text="Сегодня"
-                            FontSize="21"
-                            FontAttributes="Bold"
-                            HorizontalTextAlignment="Center"
-                            TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                        <Label
-                            x:Name="DaySubtitle"
-                            FontSize="12"
-                            HorizontalTextAlignment="Center"
-                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
-                    </VerticalStackLayout>
+                        FontSize="14"
+                        FontAttributes="Bold"
+                        HorizontalTextAlignment="Center"
+                        VerticalOptions="Center"
+                        LineBreakMode="TailTruncation"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
 
                     <Button
-                        x:Name="NextDayButton"
+                        x:Name="NextWeekButton"
                         Grid.Column="2"
-                        Text="→"
-                        FontSize="22"
+                        Text="›"
+                        FontSize="26"
                         Padding="0"
-                        WidthRequest="46"
-                        HeightRequest="46"
-                        CornerRadius="23"
+                        WidthRequest="40"
+                        HeightRequest="40"
+                        CornerRadius="20"
                         BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource Gray950}}"
                         TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
-                        Clicked="OnNextDayClicked"
-                        SemanticProperties.Description="Следующий день" />
+                        Clicked="OnNextWeekClicked"
+                        SemanticProperties.Description="Следующая неделя" />
                 </Grid>
+
+                <HorizontalStackLayout
+                    x:Name="DayStrip"
+                    Spacing="0"
+                    HorizontalOptions="Center"
+                    BindableLayout.ItemTemplate="{StaticResource DayTemplate}" />
+
+                <VerticalStackLayout
+                    Spacing="1"
+                    HorizontalOptions="Center"
+                    Margin="0,2,0,0">
+                    <Label
+                        x:Name="DayTitle"
+                        Text="Сегодня"
+                        FontSize="21"
+                        FontAttributes="Bold"
+                        HorizontalTextAlignment="Center"
+                        TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                    <Label
+                        x:Name="DaySubtitle"
+                        FontSize="12"
+                        HorizontalTextAlignment="Center"
+                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                </VerticalStackLayout>
 
                 <VerticalStackLayout
                     x:Name="DayList"

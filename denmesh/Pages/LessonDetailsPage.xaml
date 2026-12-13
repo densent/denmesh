@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="denmesh.Pages.LessonDetailsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:denmesh.Models"
+    x:DataType="models:Lesson"
+    Shell.NavBarIsVisible="False"
+    BackgroundColor="{AppThemeBinding Light=#F2F2F7, Dark=#0F0F10}">
+
+    <ContentPage.Resources>
+        <Style x:Key="Caption" TargetType="Label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+        </Style>
+
+        <Style x:Key="Value" TargetType="Label">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="Label">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontAttributes" Value="Bold" />
+        </Style>
+
+        <Style x:Key="SectionCard" TargetType="Border">
+            <Setter Property="StrokeThickness" Value="0" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark=#1C1C1E}" />
+        </Style>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*">
+
+        <Grid Padding="6,6,16,6" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="2">
+            <Button
+                Text="←"
+                FontSize="22"
+                Padding="0"
+                WidthRequest="44"
+                HeightRequest="44"
+                CornerRadius="22"
+                BackgroundColor="Transparent"
+                TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}"
+                Clicked="OnCloseClicked"
+                SemanticProperties.Description="Назад" />
+
+            <Label
+                Grid.Column="1"
+                Text="{Binding DetailsHeaderText}"
+                FontSize="13"
+                VerticalOptions="Center"
+                LineBreakMode="TailTruncation"
+                TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+
+            <Button
+                Grid.Column="2"
+                Text="✕"
+                FontSize="16"
+                Padding="0"
+                WidthRequest="36"
+                HeightRequest="36"
+                CornerRadius="18"
+                BackgroundColor="Transparent"
+                TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}"
+                Clicked="OnCloseClicked"
+                SemanticProperties.Description="Закрыть" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout
+                MaximumWidthRequest="560"
+                HorizontalOptions="Center"
+                Padding="16,0,16,24"
+                Spacing="12">
+
+                <Label
+                    Text="{Binding Subject}"
+                    FontSize="24"
+                    FontAttributes="Bold" />
+
+                <Border Style="{StaticResource SectionCard}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Об уроке" Style="{StaticResource SectionTitle}" />
+
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="Тип мероприятия" Style="{StaticResource Caption}" />
+                            <Label Text="{Binding DetailsTypeText}" Style="{StaticResource Value}" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="Дата и время проведения" Style="{StaticResource Caption}" />
+
+                            <HorizontalStackLayout Spacing="8">
+                                <Label
+                                    Text="{Binding DetailsWhenText}"
+                                    Style="{StaticResource Value}"
+                                    VerticalOptions="Center" />
+
+                                <Border
+                                    IsVisible="{Binding IsPast}"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 6"
+                                    Padding="8,2"
+                                    BackgroundColor="{AppThemeBinding Light=#ECECEC, Dark=#3A3A3C}">
+                                    <Label
+                                        Text="ПРОШЕДШЕЕ"
+                                        FontSize="10"
+                                        FontAttributes="Bold"
+                                        TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+                                </Border>
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout Spacing="2" IsVisible="{Binding HasRoom}">
+                            <Label Text="Место проведения" Style="{StaticResource Caption}" />
+                            <Label
+                                Text="{Binding RoomText}"
+                                Style="{StaticResource Value}"
+                                TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource SectionCard}" IsVisible="{Binding HasMarks}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Результаты урока" Style="{StaticResource SectionTitle}" />
+
+                        <VerticalStackLayout
+                            Spacing="8"
+                            BindableLayout.ItemsSource="{Binding Marks}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:LessonMark">
+                                    <Grid ColumnDefinitions="40,*" ColumnSpacing="10">
+                                        <Border
+                                            WidthRequest="40"
+                                            HeightRequest="40"
+                                            MinimumHeightRequest="40"
+                                            StrokeThickness="0"
+                                            StrokeShape="RoundRectangle 10"
+                                            BackgroundColor="{AppThemeBinding Light=#E9E9EF, Dark=#3A3A3C}"
+                                            VerticalOptions="Start">
+                                            <Label
+                                                Text="{Binding DisplayValue}"
+                                                FontSize="18"
+                                                FontAttributes="Bold"
+                                                HorizontalOptions="Center"
+                                                VerticalOptions="Center" />
+                                        </Border>
+
+                                        <VerticalStackLayout
+                                            Grid.Column="1"
+                                            Spacing="2"
+                                            VerticalOptions="Center">
+                                            <Label
+                                                Text="{Binding PrimaryDescription}"
+                                                IsVisible="{Binding HasPrimaryDescription}"
+                                                FontSize="14"
+                                                LineBreakMode="WordWrap" />
+
+                                            <Label
+                                                Text="{Binding SecondaryDescription}"
+                                                IsVisible="{Binding HasSecondaryDescription}"
+                                                FontSize="12"
+                                                LineBreakMode="WordWrap"
+                                                TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource SectionCard}">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="Домашние задания" Style="{StaticResource SectionTitle}" />
+
+                        <Label
+                            Text="{Binding HomeworkDetailsText}"
+                            FontSize="14"
+                            LineBreakMode="WordWrap" />
+
+                        <Border
+                            IsVisible="{Binding IsDone}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            Padding="12,8"
+                            BackgroundColor="{AppThemeBinding Light=#E6F4EA, Dark=#1E3A24}">
+                            <HorizontalStackLayout Spacing="8">
+                                <Label Text="✓" FontAttributes="Bold" TextColor="#2E7D32" />
+                                <Label
+                                    Text="Задания выполнены"
+                                    FontSize="13"
+                                    TextColor="{AppThemeBinding Light=#2E7D32, Dark=#81C784}" />
+                            </HorizontalStackLayout>
+                        </Border>
+                    </VerticalStackLayout>
+                </Border>
+
+            </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</ContentPage>

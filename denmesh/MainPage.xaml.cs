@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using denmesh.Models;
+using denmesh.Pages;
 using denmesh.Services;
 
 namespace denmesh
@@ -7,20 +8,27 @@ namespace denmesh
     public partial class MainPage : ContentPage
     {
         private static readonly CultureInfo RussianCulture = CultureInfo.GetCultureInfo("ru-RU");
-        private static readonly string[] DebugDateFormats = { "yyyy-M-d" };
 
-        private IReadOnlyList<Lesson> _firstDay = Array.Empty<Lesson>();
-        private IReadOnlyList<Lesson> _secondDay = Array.Empty<Lesson>();
-        private int _selectedDayIndex;
+        private DateOnly _today;
+        private DateOnly _weekStart;
+        private DateOnly _selectedDate;
 
-        private bool _isLoading;
+        private IReadOnlyDictionary<DateOnly, List<Lesson>> _weekDays =
+            new Dictionary<DateOnly, List<Lesson>>();
+
         private bool _loadedOnce;
-        private DateOnly? _appliedDebugDate;
+        private CancellationTokenSource? _loadCts;
+        private int _loadVersion;
 
         public MainPage()
         {
             InitializeComponent();
-            UpdateDisplayedDay();
+
+            _today = DateOnly.FromDateTime(DateTime.Today);
+            _weekStart = ScheduleService.GetWeekStart(_today);
+            _selectedDate = _today;
+
+            UpdateWeekUi();
         }
 
         protected override async void OnAppearing()
@@ -31,99 +39,138 @@ namespace denmesh
                 return;
 
             _loadedOnce = true;
-            await LoadScheduleAsync(null);
+            await ShowWeekAsync(_weekStart, selectedOffset: null);
+        }
+
+        private async void OnPreviousWeekClicked(object? sender, EventArgs e)
+        {
+            await ShowWeekAsync(
+                _weekStart.AddDays(-7),
+                selectedOffset: GetSelectedOffset());
+        }
+
+        private async void OnNextWeekClicked(object? sender, EventArgs e)
+        {
+            await ShowWeekAsync(
+                _weekStart.AddDays(7),
+                selectedOffset: GetSelectedOffset());
         }
 
         private async void OnRefreshClicked(object? sender, EventArgs e)
         {
-            await RefreshFromUiAsync();
+            _loadCts?.Cancel();
+            WeekScheduleCache.Clear();
+
+            // Пока загружается свежая неделя, старые данные не показываем.
+            _weekDays = new Dictionary<DateOnly, List<Lesson>>();
+            UpdateWeekUi();
+            DayEmpty.IsVisible = false;
+
+            await RefreshWeekAsync(_weekStart, showBusy: true);
         }
 
-        private async void OnDebugDateCompleted(object? sender, EventArgs e)
+        private void OnChangeTokenClicked(object? sender, EventArgs e)
         {
-            await RefreshFromUiAsync();
-        }
+            _loadCts?.Cancel();
+            _loadCts = null;
+            _loadVersion++;
+            SetBusy(false);
 
-        private async void OnDebugModeChanged(object? sender, CheckedChangedEventArgs e)
-        {
-            DebugDateContainer.IsVisible = e.Value;
-
-            if (e.Value)
+            if (!UserProfileService.TryDelete())
             {
-                if (string.IsNullOrWhiteSpace(DebugDateEntry.Text))
-                {
-                    DebugDateEntry.Text = DateOnly
-                        .FromDateTime(DateTime.Today)
-                        .ToString("yyyy-M-d", CultureInfo.InvariantCulture);
-                }
+                SetStatus("Не удалось удалить файл токена.", isError: true);
+                return;
             }
-            else if (_loadedOnce && _appliedDebugDate is not null)
-            {
-                // Выключили отладку — возвращаемся к обычному расписанию.
-                await LoadScheduleAsync(null);
-            }
+
+            if (Window is not null)
+                Window.Page = new NavigationPage(new ProfileSetupPage());
         }
 
-        private void OnPreviousDayClicked(object? sender, EventArgs e)
+        private void OnDayClicked(object? sender, EventArgs e)
         {
-            if (_selectedDayIndex == 0)
+            if (sender is not Button { CommandParameter: DateOnly date })
                 return;
 
-            _selectedDayIndex = 0;
-            UpdateDisplayedDay();
-        }
-
-        private void OnNextDayClicked(object? sender, EventArgs e)
-        {
-            if (_selectedDayIndex == 1)
+            if (date < _weekStart || date > _weekStart.AddDays(6))
                 return;
 
-            _selectedDayIndex = 1;
-            UpdateDisplayedDay();
+            if (_selectedDate == date)
+                return;
+
+            _selectedDate = date;
+            UpdateWeekUi();
         }
 
-        private async Task RefreshFromUiAsync()
+        private async void OnLessonClicked(object? sender, EventArgs e)
         {
-            if (DebugModeCheckBox.IsChecked)
-            {
-                if (!TryParseDebugDate(DebugDateEntry.Text, out var date))
-                {
-                    SetStatus("Введите дату в формате 2026-12-9", isError: true);
-                    return;
-                }
+            if (sender is not Button { CommandParameter: Lesson lesson })
+                return;
 
-                await LoadScheduleAsync(date);
+            await Navigation.PushModalAsync(new LessonDetailsPage(lesson));
+        }
+
+        private int GetSelectedOffset()
+        {
+            var offset = _selectedDate.DayNumber - _weekStart.DayNumber;
+            return offset is >= 0 and <= 6 ? offset : 0;
+        }
+
+        private async Task ShowWeekAsync(
+            DateOnly weekStart,
+            int? selectedOffset = null)
+        {
+            var offset = selectedOffset ?? GetSelectedOffset();
+
+            _weekStart = ScheduleService.GetWeekStart(weekStart);
+            _selectedDate = _weekStart.AddDays(offset);
+
+            var cached = ScheduleService.TryGetCachedWeek(_weekStart);
+
+            if (cached is not null)
+            {
+                // Неделя уже загружалась ранее — берём её из файла без повторного запроса.
+                _loadCts?.Cancel();
+                _loadCts = null;
+                _loadVersion++;
+                SetBusy(false);
+
+                ApplyWeek(cached);
+                SetStatus("Показано из кэша", isError: false);
+                return;
             }
+
+            // Сразу показываем выбранную неделю, пока данные загружаются.
+            _weekDays = new Dictionary<DateOnly, List<Lesson>>();
+            UpdateWeekUi();
+            DayEmpty.IsVisible = false;
+
+            await RefreshWeekAsync(_weekStart, showBusy: true);
+        }
+
+        private async Task RefreshWeekAsync(DateOnly weekStart, bool showBusy)
+        {
+            _loadCts?.Cancel();
+
+            var cts = new CancellationTokenSource();
+            _loadCts = cts;
+            var version = ++_loadVersion;
+
+            if (showBusy)
+                SetBusy(true, "Загружаем неделю…");
             else
-            {
-                await LoadScheduleAsync(null);
-            }
-        }
-
-        private async Task LoadScheduleAsync(DateOnly? debugDate)
-        {
-            if (_isLoading)
-                return;
-
-            _isLoading = true;
-            RefreshButton.IsEnabled = false;
-            BusyIndicator.IsVisible = true;
-            BusyIndicator.IsRunning = true;
-            SetStatus("Загружаем расписание…", isError: false);
+                SetBusy(false);
 
             try
             {
-                var result = await ScheduleService.RefreshAsync(debugDate);
+                var result = await ScheduleService.LoadWeekAsync(
+                    weekStart,
+                    forceRefresh: true,
+                    cts.Token);
 
-                _firstDay = result.Today;
-                _secondDay = result.Tomorrow;
+                if (version != _loadVersion || _weekStart != weekStart)
+                    return;
 
-                // При смене даты/режима показываем первый день.
-                if (debugDate != _appliedDebugDate)
-                    _selectedDayIndex = 0;
-
-                _appliedDebugDate = debugDate;
-                UpdateDisplayedDay();
+                ApplyWeek(result);
 
                 if (!string.IsNullOrWhiteSpace(result.Error))
                 {
@@ -138,67 +185,104 @@ namespace denmesh
                     SetStatus($"Обновлено в {DateTime.Now:HH:mm}", isError: false);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // Новый запрос уже заменил текущий.
+            }
             catch (Exception ex)
             {
-                SetStatus($"Ошибка: {ex.Message}", isError: true);
+                if (version == _loadVersion)
+                    SetStatus($"Ошибка: {ex.Message}", isError: true);
             }
             finally
             {
-                BusyIndicator.IsRunning = false;
-                BusyIndicator.IsVisible = false;
-                RefreshButton.IsEnabled = true;
-                _isLoading = false;
+                if (ReferenceEquals(_loadCts, cts))
+                {
+                    _loadCts = null;
+
+                    if (showBusy)
+                        SetBusy(false);
+                }
+
+                cts.Dispose();
             }
         }
 
-        private void UpdateDisplayedDay()
+        private void ApplyWeek(WeekScheduleResult result)
         {
-            var firstDate = _appliedDebugDate ?? DateOnly.FromDateTime(DateTime.Today);
-            var selectedDate = firstDate.AddDays(_selectedDayIndex);
-            var lessons = _selectedDayIndex == 0 ? _firstDay : _secondDay;
+            _weekDays = result.Days;
+            UpdateWeekUi();
+        }
+
+        private void UpdateWeekUi()
+        {
+            WeekRangeLabel.Text = FormatWeekRange(
+                _weekStart,
+                _weekStart.AddDays(6));
+
+            var days = new List<WeekDayItem>(7);
+
+            for (var i = 0; i < 7; i++)
+            {
+                var date = _weekStart.AddDays(i);
+
+                days.Add(new WeekDayItem(
+                    date,
+                    Capitalize(date.ToString("ddd", RussianCulture)),
+                    date.Day.ToString(CultureInfo.InvariantCulture),
+                    date == _selectedDate,
+                    date == _today));
+            }
+
+            BindableLayout.SetItemsSource(DayStrip, days);
+
+            var lessons = _weekDays.TryGetValue(_selectedDate, out var dayLessons)
+                ? dayLessons
+                : new List<Lesson>();
 
             BindableLayout.SetItemsSource(DayList, lessons);
+
             DayEmpty.IsVisible = lessons.Count == 0;
+            DayEmpty.Text = _selectedDate == _today
+                ? "На сегодня занятий нет."
+                : "На выбранную дату занятий нет.";
 
-            if (_appliedDebugDate is not null)
-            {
-                DayTitle.Text = $"Отладка · {FormatDate(selectedDate)}";
-                DayEmpty.Text = _selectedDayIndex == 0
-                    ? "На выбранную дату занятий нет."
-                    : "На следующий день занятий нет.";
-            }
-            else
-            {
-                DayTitle.Text = _selectedDayIndex == 0
-                    ? $"Сегодня · {FormatDate(selectedDate)}"
-                    : $"Завтра · {FormatDate(selectedDate)}";
-                DayEmpty.Text = _selectedDayIndex == 0
-                    ? "На сегодня занятий нет."
-                    : "На завтра занятий нет.";
-            }
+            DayTitle.Text = _selectedDate == _today
+                ? $"Сегодня · {FormatDate(_selectedDate)}"
+                : FormatDate(_selectedDate);
 
-            DaySubtitle.Text = Capitalize(selectedDate.ToString("dddd", RussianCulture));
+            DaySubtitle.Text = Capitalize(
+                _selectedDate.ToString("dddd", RussianCulture));
+        }
 
-            PreviousDayButton.IsEnabled = _selectedDayIndex > 0;
-            NextDayButton.IsEnabled = _selectedDayIndex < 1;
+        private void SetBusy(bool isBusy, string? status = null)
+        {
+            BusyIndicator.IsRunning = isBusy;
+            BusyIndicator.IsVisible = isBusy;
+            RefreshButton.IsEnabled = !isBusy;
+
+            if (isBusy && !string.IsNullOrWhiteSpace(status))
+                SetStatus(status!, isError: false);
         }
 
         private static string FormatDate(DateOnly date) =>
             date.ToString("d MMMM", RussianCulture);
 
-        private static bool TryParseDebugDate(string? text, out DateOnly date)
+        private static string FormatWeekRange(DateOnly start, DateOnly end)
         {
-            date = default;
+            if (start.Year != end.Year)
+            {
+                return $"{start.ToString("d MMMM yyyy", RussianCulture)} — " +
+                       end.ToString("d MMMM yyyy", RussianCulture);
+            }
 
-            if (string.IsNullOrWhiteSpace(text))
-                return false;
+            if (start.Month != end.Month)
+            {
+                return $"{start.ToString("d MMMM", RussianCulture)} — " +
+                       end.ToString("d MMMM yyyy", RussianCulture);
+            }
 
-            return DateOnly.TryParseExact(
-                text.Trim(),
-                DebugDateFormats,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out date);
+            return $"{start.Day}–{end.ToString("d MMMM yyyy", RussianCulture)}";
         }
 
         private void SetStatus(string text, bool isError, bool isWarning = false)
