@@ -6,6 +6,7 @@ namespace denmesh.Models
     /// <summary>
     /// Один урок расписания.
     /// </summary>
+    /// 
     public class Lesson
     {
         private static readonly CultureInfo RussianCulture = CultureInfo.GetCultureInfo("ru-RU");
