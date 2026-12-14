@@ -8,6 +8,9 @@ namespace denmesh
         public App()
         {
             InitializeComponent();
+
+            // Новый интерфейс построен на тёмной палитре.
+            UserAppTheme = AppTheme.Dark;
         }
 
         protected override Window CreateWindow(IActivationState? activationState)

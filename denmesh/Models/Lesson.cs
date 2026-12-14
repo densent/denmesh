@@ -51,8 +51,39 @@ namespace denmesh.Models
         public string TimeText => $"{FormatTime(Start)}–{FormatTime(Finish)}";
 
         [JsonIgnore]
-        public string RoomText =>
-            string.IsNullOrWhiteSpace(Room) || Room == "-" ? string.Empty : $"каб. {Room}";
+        public string RoomText
+        {
+            get
+            {
+                var raw = (Room ?? string.Empty).Trim();
+
+                if (raw.Length == 0 || raw == "-")
+                    return string.Empty;
+
+                // «Универсальный учебный кабинет (205)» → «каб. 205»,
+                // «Спортзал (220)» → «Спортзал · 220».
+                var close = raw.LastIndexOf(')');
+                var open = close > 0 ? raw.LastIndexOf('(', close) : -1;
+
+                if (open > 0 && close == raw.Length - 1)
+                {
+                    var number = raw[(open + 1)..close].Trim();
+                    var name = raw[..open].Trim();
+
+                    if (number.Length > 0 && number.All(char.IsDigit))
+                    {
+                        if (name.Length == 0 || name.Contains("кабинет", StringComparison.OrdinalIgnoreCase))
+                            return $"каб. {number}";
+
+                        return $"{name} · {number}";
+                    }
+                }
+
+                return raw.StartsWith("каб", StringComparison.OrdinalIgnoreCase)
+                    ? raw
+                    : $"каб. {raw}";
+            }
+        }
 
         [JsonIgnore]
         public bool HasRoom => !string.IsNullOrEmpty(RoomText);
@@ -63,6 +94,11 @@ namespace denmesh.Models
 
         [JsonIgnore]
         public bool HasHomework => !string.IsNullOrEmpty(HomeworkText);
+
+        [JsonIgnore]
+        public bool HasRealHomework =>
+            !string.IsNullOrWhiteSpace(Homework)
+            && !string.Equals(Homework.Trim(), "не задано", StringComparison.OrdinalIgnoreCase);
 
         [JsonIgnore]
         public string LessonTypeText =>

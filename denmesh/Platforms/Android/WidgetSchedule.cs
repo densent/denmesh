@@ -69,7 +69,7 @@ namespace denmesh.Widgets
         /// Тестовая дата и время: 15.12.2026, 12:11 — идёт 4-й урок, до конца 9 минут.
         /// Чтобы виджет показывал текущий день, замените значение на null.
         /// </summary>
-        public static readonly DateTime? PreviewNow = new(2026, 12, 15, 12, 11, 0);
+        public static readonly DateTime? PreviewNow = new(2026, 12, 15, 12, 0, 0);
 
         private const string CacheFileName = "week_lessons.json";
 
@@ -404,7 +404,18 @@ namespace denmesh.Widgets
             return text;
         }
 
-        private static string RoomNumber(string? room)
+        /// <summary>
+        /// HH:mm из строки начала урока.
+        /// </summary>
+        public static string ShortTime(string? start)
+        {
+            var moment = ParseMoment(start);
+            if (moment is null)
+                return string.Empty;
+            return moment.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        internal static string RoomNumber(string? room)
         {
             if (string.IsNullOrWhiteSpace(room) || room.Trim() == "-")
                 return string.Empty;

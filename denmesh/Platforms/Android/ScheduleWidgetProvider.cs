@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using Android.App;
 using Android.Appwidget;
 using Android.Content;
@@ -11,8 +13,9 @@ using Android.Widget;
 namespace denmesh.Widgets
 {
     /// <summary>
-    /// Виджет расписания на день: текущий/следующий урок слева,
-    /// список уроков дня справа.
+    /// Виджет расписания на день: текущий урок слева, список уроков дня справа.
+    /// Дизайн в стиле «Minimal Mono»: тёмная карта, фиолетовый акцент,
+    /// кольцо обратного отсчёта до конца урока.
     /// </summary>
     [BroadcastReceiver(
         Name = "com.companyname.denmesh.ScheduleWidgetProvider",
@@ -82,29 +85,56 @@ namespace denmesh.Widgets
             var now = WidgetSchedule.PreviewNow ?? DateTime.Now;
             var state = WidgetSchedule.BuildState(day, now);
 
-            views.SetTextViewText(Resource.Id.room_text, state.RoomText);
-            views.SetViewVisibility(
-                Resource.Id.room_text,
-                state.HasRoom ? ViewStates.Visible : ViewStates.Gone);
+            // Дата: ВТ, 15 ДЕК
+            if (day is not null)
+            {
+                var dateText = FormatDateRu(day.Date);
+                views.SetTextViewText(Resource.Id.date_text, dateText);
+            }
+            else
+            {
+                views.SetTextViewText(Resource.Id.date_text, string.Empty);
+            }
 
-            views.SetTextViewText(Resource.Id.lesson_number_text, state.LessonNumberText);
+            // Чип «СЕЙЧАС» — только если есть текущий урок
+            var hasCurrent = state.CurrentIndex >= 0;
             views.SetViewVisibility(
-                Resource.Id.lesson_number_text,
-                state.CurrentIndex >= 0 ? ViewStates.Visible : ViewStates.Gone);
+                Resource.Id.status_chip,
+                hasCurrent ? ViewStates.Visible : ViewStates.Gone);
 
             views.SetTextViewText(Resource.Id.subject_text, state.SubjectText);
-            views.SetTextViewText(Resource.Id.minutes_text, state.MinutesText);
-            views.SetProgressBar(Resource.Id.time_progress, 100, state.Progress, false);
 
-            views.SetTextViewText(Resource.Id.next_text, state.NextText);
-            var nextVisibility = state.HasNext ? ViewStates.Visible : ViewStates.Gone;
-            views.SetViewVisibility(Resource.Id.next_caption, nextVisibility);
-            views.SetViewVisibility(Resource.Id.next_icon, nextVisibility);
-            views.SetViewVisibility(Resource.Id.next_text, nextVisibility);
+            // Время и кабинет текущего урока
+            if (hasCurrent && state.Lessons.Count > state.CurrentIndex)
+            {
+                var lesson = state.Lessons[state.CurrentIndex];
+                var start = WidgetSchedule.ShortTime(lesson.Start);
+                var finish = WidgetSchedule.ShortTime(lesson.Finish);
+                var room = WidgetSchedule.RoomNumber(lesson.Room);
+                var timeRoom = string.IsNullOrEmpty(room)
+                    ? $"{start} — {finish}"
+                    : $"{start} — {finish}  •  Каб. {room}";
+                views.SetTextViewText(Resource.Id.time_room_text, timeRoom);
+                views.SetViewVisibility(Resource.Id.time_room_text, ViewStates.Visible);
+            }
+            else
+            {
+                views.SetTextViewText(Resource.Id.time_room_text, string.Empty);
+                views.SetViewVisibility(Resource.Id.time_room_text, ViewStates.Gone);
+            }
+
+            views.SetTextViewText(Resource.Id.minutes_text, state.MinutesText);
+            views.SetTextViewText(Resource.Id.minutes_caption, "До конца урока");
+            views.SetViewVisibility(
+                Resource.Id.minutes_caption,
+                hasCurrent ? ViewStates.Visible : ViewStates.Gone);
+            views.SetProgressBar(Resource.Id.time_progress, 100, state.Progress, false);
 
             views.RemoveAllViews(Resource.Id.lesson_list);
 
-            var fontSize = state.Lessons.Count > 7 ? 12f : 13f;
+            var accent = Android.Graphics.Color.ParseColor("#B066FF");
+            var textPrimary = Android.Graphics.Color.ParseColor("#FFFFFF");
+            var textSecondary = Android.Graphics.Color.ParseColor("#8A8A92");
 
             for (var i = 0; i < state.Lessons.Count; i++)
             {
@@ -118,15 +148,14 @@ namespace denmesh.Widgets
 
                 row.SetTextViewText(Resource.Id.lesson_number, $"{i + 1}.");
                 row.SetTextViewText(Resource.Id.lesson_subject, WidgetSchedule.ShortSubject(lesson.Subject));
-                row.SetTextViewTextSize(Resource.Id.lesson_number, (int)ComplexUnitType.Sp, fontSize);
-                row.SetTextViewTextSize(Resource.Id.lesson_subject, (int)ComplexUnitType.Sp, fontSize);
+                row.SetTextViewText(Resource.Id.lesson_time, WidgetSchedule.ShortTime(lesson.Start));
 
-                var color = isCurrent
-                    ? Android.Graphics.Color.ParseColor("#FF3B5C")
-                    : Android.Graphics.Color.ParseColor("#F2F2F4");
-
-                row.SetTextColor(Resource.Id.lesson_number, color);
-                row.SetTextColor(Resource.Id.lesson_subject, color);
+                row.SetTextColor(Resource.Id.lesson_number,
+                    isCurrent ? accent : textSecondary);
+                row.SetTextColor(Resource.Id.lesson_subject,
+                    isCurrent ? textPrimary : textPrimary);
+                row.SetTextColor(Resource.Id.lesson_time,
+                    isCurrent ? textSecondary : textSecondary);
 
                 views.AddView(Resource.Id.lesson_list, row);
             }
@@ -144,6 +173,22 @@ namespace denmesh.Widgets
                 views.SetOnClickPendingIntent(Resource.Id.widget_root, pendingIntent);
 
             manager.UpdateAppWidget(appWidgetId, views);
+        }
+
+        private static string FormatDateRu(DateOnly date)
+        {
+            var dow = date.DayOfWeek switch
+            {
+                DayOfWeek.Monday => "ПН",
+                DayOfWeek.Tuesday => "ВТ",
+                DayOfWeek.Wednesday => "СР",
+                DayOfWeek.Thursday => "ЧТ",
+                DayOfWeek.Friday => "ПТ",
+                DayOfWeek.Saturday => "СБ",
+                DayOfWeek.Sunday => "ВС",
+                _ => "??"
+            };
+            return $"{dow}, {date.Day:D2} ДЕК";
         }
     }
 }
