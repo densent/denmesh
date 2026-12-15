@@ -118,11 +118,16 @@ namespace denmesh.Models
 
         [JsonIgnore]
         public string MarksSummaryText =>
-            string.Join(" · ", Marks.Select(mark => mark.DisplayValue));
+            string.Join(" · ", Marks.Select(FormatMark));
 
         [JsonIgnore]
         public string MarksAccessibilityText =>
-            $"Оценки: {string.Join(", ", Marks.Select(mark => mark.DisplayValue))}";
+            $"Оценки: {string.Join(", ", Marks.Select(FormatMark))}";
+
+        private static string FormatMark(LessonMark mark) =>
+            mark.HasSignificantWeight
+                ? $"{mark.DisplayValue} (вес {mark.WeightValueText})"
+                : mark.DisplayValue;
 
         [JsonIgnore]
         public string DetailsTypeText =>

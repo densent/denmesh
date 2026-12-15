@@ -13,6 +13,7 @@ namespace denmesh
         private enum PageSection
         {
             Schedule,
+            Homework,
             Subjects,
             Profile
         }
@@ -38,6 +39,13 @@ namespace denmesh
         private IReadOnlyDictionary<DateOnly, List<Lesson>> _weekDays =
             new Dictionary<DateOnly, List<Lesson>>();
 
+        private DateOnly _homeworkWeekStart;
+        private IReadOnlyDictionary<DateOnly, List<Lesson>> _homeworkDays =
+            new Dictionary<DateOnly, List<Lesson>>();
+        private IReadOnlyList<HomeworkDay> _homeworkGroups = Array.Empty<HomeworkDay>();
+        private int _homeworkTotal;
+        private int _homeworkDone;
+
         private bool _loadedOnce;
         private bool _isWide;
         private PageSection _section = PageSection.Schedule;
@@ -49,6 +57,8 @@ namespace denmesh
         public MainPage()
         {
             InitializeComponent();
+
+            WidgetButton.IsVisible = HomeWidgetService.IsSupported;
 
             HeroRing.Drawable = _heroRing;
             DayRing.Drawable = _dayRing;
@@ -87,6 +97,8 @@ namespace denmesh
             {
                 _previewNow = previewMoment;
             }
+
+            _homeworkWeekStart = ScheduleService.GetWeekStart(_today);
 
             ApplyAdaptiveLayout(force: true);
             UpdateWeekUi();
@@ -177,6 +189,12 @@ namespace denmesh
 
         private async void OnRefreshClicked(object? sender, EventArgs e)
         {
+            if (_section == PageSection.Homework)
+            {
+                await RefreshHomeworkAsync();
+                return;
+            }
+
             _loadCts?.Cancel();
             WeekScheduleCache.Clear();
 
@@ -186,6 +204,17 @@ namespace denmesh
             UpdateWeekUi();
 
             await RefreshWeekAsync(_weekStart, showBusy: true);
+        }
+
+        private void OnWidgetClicked(object? sender, EventArgs e)
+        {
+            if (HomeWidgetService.TryPinToHomeScreen())
+                SetStatus("Выберите место на главном экране для виджета", isError: false);
+            else
+                SetStatus(
+                    "Добавьте виджет «Расписание» через меню главного экрана.",
+                    isError: false,
+                    isWarning: true);
         }
 
         private void OnChangeTokenClicked(object? sender, EventArgs e)
@@ -232,6 +261,9 @@ namespace denmesh
 
         private void OnNavScheduleClicked(object? sender, EventArgs e) =>
             ShowSection(PageSection.Schedule);
+
+        private void OnNavHomeworkClicked(object? sender, EventArgs e) =>
+            ShowSection(PageSection.Homework);
 
         private void OnNavSubjectsClicked(object? sender, EventArgs e) =>
             ShowSection(PageSection.Subjects);
@@ -537,6 +569,9 @@ namespace denmesh
             _weekDays = result.Days;
             _lastLiveStamp = -1;
             UpdateWeekUi();
+
+            // Свежие данные сразу попадают на домашний экран.
+            HomeWidgetService.RequestUpdate();
         }
 
         private void UpdateWeekUi()

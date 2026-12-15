@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 namespace denmesh.Widgets
 {
@@ -33,52 +32,90 @@ namespace denmesh.Widgets
 
         [JsonPropertyName("cancelled")]
         public bool Cancelled { get; set; }
+
+        [JsonPropertyName("is_done")]
+        public bool IsDone { get; set; }
+
+        [JsonIgnore]
+        public DateTimeOffset? StartMoment => WidgetSchedule.ParseMoment(Start);
+
+        [JsonIgnore]
+        public DateTimeOffset? FinishMoment => WidgetSchedule.ParseMoment(Finish);
+
+        [JsonIgnore]
+        public string TimeRange => $"{WidgetSchedule.ShortTime(Start)} – {WidgetSchedule.ShortTime(Finish)}";
+    }
+
+    internal sealed class WidgetLessonRow
+    {
+        public int Number { get; init; }
+
+        public string NumberText => $"{Number}.";
+
+        public string Subject { get; init; } = string.Empty;
+
+        public string TimeText { get; init; } = string.Empty;
+
+        public bool IsCurrent { get; init; }
+
+        public bool IsDone { get; init; }
     }
 
     internal sealed record WidgetState(
-        int CurrentIndex,
-        string LessonNumberText,
+        string DateText,
+        bool HasLessons,
+        string EmptyText,
+        string StatusText,
         string SubjectText,
+        string TimeText,
         string RoomText,
         bool HasRoom,
         string MinutesText,
+        string CaptionText,
         int Progress,
-        string NextText,
-        bool HasNext,
-        IReadOnlyList<WidgetLesson> Lessons)
+        IReadOnlyList<WidgetLessonRow> Lessons)
     {
-        public static WidgetState Empty { get; } = new(
-            -1,
+        public static WidgetState Empty(DateOnly date, bool hasSchedule) => new(
+            WidgetSchedule.FormatDateRu(date),
+            false,
+            hasSchedule
+                ? "Сегодня занятий нет"
+                : "Откройте приложение, чтобы загрузить расписание",
             string.Empty,
-            "Нет уроков",
+            hasSchedule ? "Свободный день" : "Нет данных",
+            string.Empty,
             string.Empty,
             false,
-            "—",
+            string.Empty,
+            string.Empty,
             0,
-            string.Empty,
-            false,
-            Array.Empty<WidgetLesson>());
+            Array.Empty<WidgetLessonRow>());
     }
 
     /// <summary>
-    /// Читает week_lessons.json из данных приложения и превращает день в данные для виджета.
+    /// Читает week_lessons.json из данных приложения и превращает сегодняшний день
+    /// в данные для домашнего виджета.
     /// </summary>
     internal static class WidgetSchedule
     {
-        /// <summary>
-        /// Тестовая дата и время: 15.12.2026, 12:11 — идёт 4-й урок, до конца 9 минут.
-        /// Чтобы виджет показывал текущий день, замените значение на null.
-        /// </summary>
-        public static readonly DateTime? PreviewNow = new(2026, 12, 15, 12, 0, 0);
-
         private const string CacheFileName = "week_lessons.json";
+        private const int MaxVisibleLessons = 4;
+        private const int UpcomingWindowMinutes = 45;
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNameCaseInsensitive = true
         };
 
-        public static WidgetDay? Load(Android.Content.Context context)
+        private static readonly string[] MonthsRu =
+        {
+            "ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
+            "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"
+        };
+
+        public static DateTimeOffset GetNow() => DateTimeOffset.Now;
+
+        public static WidgetDay? Load(Android.Content.Context context, DateTimeOffset now)
         {
             try
             {
@@ -95,13 +132,18 @@ namespace denmesh.Widgets
                 if (days is null)
                     return null;
 
-                var date = DateOnly.FromDateTime(PreviewNow ?? DateTime.Now);
+                var date = DateOnly.FromDateTime(now.Date);
                 var entry = days.FirstOrDefault(day => ParseDate(day.Date) == date);
                 if (entry is null)
-                    return null;
+                {
+                    // Расписание загружено, но на сегодня записей нет — это свободный день.
+                    return new WidgetDay { Date = date, Lessons = new List<WidgetLesson>() };
+                }
 
                 var lessons = (entry.Lessons ?? new List<WidgetLesson>())
                     .Where(lesson => !string.IsNullOrWhiteSpace(lesson.Subject))
+                    .Where(lesson => !string.IsNullOrWhiteSpace(lesson.Start))
+                    .OrderBy(lesson => lesson.StartMoment ?? DateTimeOffset.MaxValue)
                     .ToList();
 
                 return new WidgetDay
@@ -117,187 +159,182 @@ namespace denmesh.Widgets
             }
         }
 
-        public static WidgetState BuildState(WidgetDay? day, DateTime now)
+        public static WidgetState BuildState(WidgetDay? day, DateTimeOffset now)
         {
-            if (day is null || day.Lessons.Count == 0)
-                return WidgetState.Empty;
+            if (day is null)
+                return WidgetState.Empty(DateOnly.FromDateTime(now.Date), hasSchedule: false);
+
+            if (day.Lessons.Count == 0)
+                return WidgetState.Empty(day.Date, hasSchedule: true);
 
             var lessons = day.Lessons;
+            var count = lessons.Count;
             var times = lessons
-                .Select(lesson => (Start: ParseMoment(lesson.Start), Finish: ParseMoment(lesson.Finish)))
+                .Select(lesson => (lesson.StartMoment, lesson.FinishMoment))
                 .ToList();
 
-            const int modeCurrent = 0;
-            const int modeBefore = 1;
-            const int modeAfter = 2;
+            var currentIndex = -1;
+            var isOngoing = false;
 
-            var current = -1;
-            var mode = modeAfter;
-
-            for (var i = 0; i < times.Count; i++)
+            for (var i = 0; i < count; i++)
             {
-                if (times[i].Start is { } start
-                    && times[i].Finish is { } finish
-                    && now >= start
+                if (times[i].StartMoment is { } start
+                    && times[i].FinishMoment is { } finish
+                    && start <= now
                     && now < finish)
                 {
-                    current = i;
-                    mode = modeCurrent;
+                    currentIndex = i;
+                    isOngoing = true;
                     break;
                 }
             }
 
-            if (current < 0)
+            if (currentIndex < 0)
             {
-                for (var i = 0; i < times.Count; i++)
+                for (var i = 0; i < count; i++)
                 {
-                    if (times[i].Start is { } start && now < start)
+                    if (times[i].StartMoment is { } start && now < start)
                     {
-                        current = i;
-                        mode = modeBefore;
+                        currentIndex = i;
                         break;
                     }
                 }
             }
 
-            if (current < 0)
-                current = lessons.Count - 1;
+            var isFinished = currentIndex < 0;
+            if (isFinished)
+                currentIndex = count - 1;
 
-            var currentLesson = lessons[current];
-            var (lessonStart, lessonFinish) = times[current];
-            var minutes = "—";
+            var currentLesson = lessons[currentIndex];
+            var (lessonStart, lessonFinish) = times[currentIndex];
+            var statusText = isFinished ? "Готово" : isOngoing ? "Сейчас" : "Далее";
+            var caption = isFinished ? "День завершён" : isOngoing ? "До конца урока" : "До начала урока";
+            var minutesText = "0";
             var progress = 0;
 
-            if (lessonStart is { } startMoment && lessonFinish is { } finishMoment)
+            if (!isFinished && lessonStart is { } startMoment && lessonFinish is { } finishMoment)
             {
-                switch (mode)
+                if (isOngoing)
                 {
-                    case modeCurrent:
-                    {
-                        var duration = (finishMoment - startMoment).TotalMinutes;
-                        var elapsed = (now - startMoment).TotalMinutes;
-                        progress = duration <= 0
-                            ? 0
-                            : (int)Math.Round(elapsed / duration * 100);
-                        progress = Math.Clamp(progress, 0, 100);
-                        minutes = Math.Max(
-                                0,
-                                (int)Math.Ceiling((finishMoment - now).TotalMinutes))
-                            .ToString(CultureInfo.InvariantCulture);
-                        break;
-                    }
-                    case modeBefore:
-                    {
-                        var until = Math.Max(
-                            0,
-                            (int)Math.Ceiling((startMoment - now).TotalMinutes));
-                        minutes = until > 99
-                            ? "99+"
-                            : until.ToString(CultureInfo.InvariantCulture);
-                        break;
-                    }
-                    default:
-                    {
-                        progress = 100;
-                        minutes = "0";
-                        break;
-                    }
+                    var duration = (finishMoment - startMoment).TotalMinutes;
+                    var elapsed = (now - startMoment).TotalMinutes;
+                    progress = duration <= 0
+                        ? 0
+                        : (int)Math.Round(elapsed / duration * 100d);
+                    minutesText = FormatMinutes((finishMoment - now).TotalMinutes);
                 }
+                else
+                {
+                    var remaining = Math.Max(0d, (startMoment - now).TotalMinutes);
+                    progress = (int)Math.Round(Math.Clamp(
+                        1d - (Math.Min(remaining, UpcomingWindowMinutes) / UpcomingWindowMinutes),
+                        0.05d,
+                        0.95d) * 100d);
+                    minutesText = FormatMinutes(remaining);
+                }
+
+                progress = Math.Clamp(progress, 0, 100);
+            }
+            else if (isFinished)
+            {
+                progress = 100;
+                minutesText = "0";
             }
 
-            var room = RoomNumber(currentLesson.Room);
-            var next = current + 1 < lessons.Count ? lessons[current + 1] : null;
-            var nextText = next is null ? string.Empty : BuildNextText(next);
+            var startIndex = isFinished
+                ? Math.Max(0, count - MaxVisibleLessons)
+                : Math.Clamp(currentIndex - 1, 0, Math.Max(0, count - MaxVisibleLessons));
+
+            var rows = new List<WidgetLessonRow>(MaxVisibleLessons);
+            for (var i = startIndex; i < count && rows.Count < MaxVisibleLessons; i++)
+            {
+                var lesson = lessons[i];
+                var finish = times[i].FinishMoment;
+                var isRowCurrent = isOngoing && i == currentIndex;
+                var isDone = finish is { } finishAt && finishAt <= now;
+
+                rows.Add(new WidgetLessonRow
+                {
+                    Number = i + 1,
+                    Subject = DisplaySubject(lesson.Subject),
+                    TimeText = lesson.TimeRange,
+                    IsCurrent = isRowCurrent,
+                    IsDone = !isRowCurrent && (isDone || lesson.IsDone)
+                });
+            }
+
+            var room = FormatRoom(currentLesson.Room);
 
             return new WidgetState(
-                current,
-                $"УРОК {current + 1}",
+                FormatDateRu(day.Date),
+                true,
+                string.Empty,
+                statusText,
                 DisplaySubject(currentLesson.Subject),
-                string.IsNullOrEmpty(room) ? string.Empty : $"каб. {room}",
+                currentLesson.TimeRange,
+                room,
                 !string.IsNullOrEmpty(room),
-                minutes,
+                minutesText,
+                caption,
                 progress,
-                nextText,
-                next is not null && !string.IsNullOrEmpty(nextText),
-                lessons);
+                rows);
         }
 
         public static string DisplaySubject(string? subject)
         {
-            var normalized = NormalizeSubject(subject);
-            if (normalized.Length == 0)
+            var text = NormalizeSubject(subject);
+            if (text.Length == 0)
                 return "Урок";
 
-            var mapped = MapSubject(normalized.ToLowerInvariant(), display: true);
-            return mapped ?? FallbackSubject(normalized, display: true);
-        }
+            var lower = text.ToLowerInvariant();
 
-        public static string ShortSubject(string? subject)
-        {
-            var normalized = NormalizeSubject(subject);
-            if (normalized.Length == 0)
-                return "Урок";
-
-            var mapped = MapSubject(normalized.ToLowerInvariant(), display: false);
-            return mapped ?? FallbackSubject(normalized, display: false);
-        }
-
-        private static string BuildNextText(WidgetLesson lesson)
-        {
-            var subject = ShortSubject(lesson.Subject);
-            var room = RoomNumber(lesson.Room);
-            return string.IsNullOrEmpty(room) ? subject : $"{subject} ({room})";
-        }
-
-        private static string? MapSubject(string lower, bool display)
-        {
             if (lower.Contains("русск", StringComparison.Ordinal))
-                return "Рус.яз";
+                return "Русский язык";
 
             if (lower.Contains("литератур", StringComparison.Ordinal))
-                return "Лит-ра";
+                return "Литература";
 
             if (lower.Contains("иностран", StringComparison.Ordinal)
                 || lower.Contains("английск", StringComparison.Ordinal))
             {
-                return display ? "Английский" : "Ин.яз";
+                return "Английский язык";
             }
 
             if (lower.Contains("алгебр", StringComparison.Ordinal)
                 || lower.Contains("математ", StringComparison.Ordinal))
             {
-                return display ? "Алгебра" : "Алг.";
+                return "Алгебра";
             }
 
             if (lower.Contains("геометр", StringComparison.Ordinal))
-                return display ? "Геометрия" : "Геом.";
+                return "Геометрия";
 
             if (lower.Contains("вероят", StringComparison.Ordinal)
                 || lower.Contains("статистик", StringComparison.Ordinal))
             {
-                return display ? "Вероятность" : "Вер.ст.";
+                return "Вероятность и статистика";
             }
 
             if (lower.Contains("обществ", StringComparison.Ordinal))
-                return display ? "Общество" : "Общ.";
+                return "Обществознание";
 
             if (lower.Contains("истор", StringComparison.Ordinal))
-                return display ? "История" : "Истор.";
+                return "История";
 
             if (lower.Contains("физкультур", StringComparison.Ordinal)
                 || lower.Contains("физ-ра", StringComparison.Ordinal))
             {
-                return display ? "Физкультура" : "Физ-ра";
+                return "Физкультура";
             }
 
             if (lower.Contains("физик", StringComparison.Ordinal))
-                return display ? "Физика" : "Физ.";
+                return "Физика";
 
             if (lower.Contains("программ", StringComparison.Ordinal))
-                return display ? "Программ." : "Прогр.";
+                return "Программирование";
 
             if (lower.Contains("информат", StringComparison.Ordinal))
-                return display ? "Информатика" : "Инф.";
+                return "Информатика";
 
             if (lower.Contains("безопасност", StringComparison.Ordinal)
                 || lower.Contains("обж", StringComparison.Ordinal)
@@ -307,13 +344,13 @@ namespace denmesh.Widgets
             }
 
             if (lower.Contains("географ", StringComparison.Ordinal))
-                return display ? "География" : "Геогр.";
+                return "География";
 
             if (lower.Contains("биолог", StringComparison.Ordinal))
-                return display ? "Биология" : "Биол.";
+                return "Биология";
 
             if (lower.Contains("хим", StringComparison.Ordinal))
-                return display ? "Химия" : "Хим.";
+                return "Химия";
 
             if (lower.Contains("изобразит", StringComparison.Ordinal)
                 || lower == "изо"
@@ -323,7 +360,7 @@ namespace denmesh.Widgets
             }
 
             if (lower.Contains("музык", StringComparison.Ordinal))
-                return "Муз.";
+                return "Музыка";
 
             if (lower.Contains("труд", StringComparison.Ordinal)
                 || lower.Contains("технолог", StringComparison.Ordinal))
@@ -331,63 +368,124 @@ namespace denmesh.Widgets
                 return "Труд";
             }
 
+            if (lower.Contains("исследовательск", StringComparison.Ordinal)
+                || lower.Contains("проектн", StringComparison.Ordinal))
+            {
+                return "Проектная деятельность";
+            }
+
             if (lower.Contains("проект", StringComparison.Ordinal)
-                || lower.Contains("исследовательск", StringComparison.Ordinal)
                 || lower.Contains("индивидуальн", StringComparison.Ordinal))
             {
                 return "Проект";
             }
 
             if (lower.Contains("кодиров", StringComparison.Ordinal))
-                return "Кодир.";
+                return "Кодирование";
 
             if (lower.Contains("введ", StringComparison.Ordinal)
                 || lower.Contains("ит-специальн", StringComparison.Ordinal))
             {
-                return "ИТ";
+                return "Введение в ИТ";
             }
 
             if (lower.Contains("билет", StringComparison.Ordinal))
-                return "Билет";
+                return "Билет в будущее";
 
             if (lower.StartsWith("ров", StringComparison.Ordinal)
                 || lower.Contains("разговор о важн", StringComparison.Ordinal))
             {
-                return "РоВ";
+                return "Разговоры о важном";
             }
 
-            if (lower.Contains("горизонт", StringComparison.Ordinal))
-                return "Гориз.";
-
             if (lower.Contains("родн", StringComparison.Ordinal))
-                return display ? "Родной язык" : "Родн.яз";
+                return "Родной язык";
 
             if (lower.Contains("астроном", StringComparison.Ordinal))
-                return "Астр.";
+                return "Астрономия";
 
             if (lower.Contains("эконом", StringComparison.Ordinal))
-                return "Экон.";
+                return "Экономика";
 
             if (lower.Contains("эколог", StringComparison.Ordinal))
-                return "Экол.";
+                return "Экология";
 
             if (lower.Contains("право", StringComparison.Ordinal))
                 return "Право";
 
-            return null;
+            return text.Length > 28 ? text[..28].TrimEnd() + "…" : text;
         }
 
-        private static string FallbackSubject(string subject, bool display)
+        public static string FormatRoom(string? room)
         {
-            var first = subject
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault() ?? subject;
+            if (string.IsNullOrWhiteSpace(room))
+                return string.Empty;
 
-            var maxLength = display ? 16 : 7;
-            if (first.Length > maxLength)
-                return first[..maxLength] + ".";
+            var text = room.Trim();
+            if (text == "-")
+                return string.Empty;
 
-            return first;
+            var close = text.LastIndexOf(')');
+            var open = close > 0 ? text.LastIndexOf('(', close) : -1;
+
+            if (open > 0 && close == text.Length - 1)
+            {
+                var number = text[(open + 1)..close].Trim();
+                var name = text[..open].Trim();
+
+                if (number.Length > 0 && number.All(char.IsDigit))
+                {
+                    if (name.Length == 0 || name.Contains("кабинет", StringComparison.OrdinalIgnoreCase))
+                        return $"Каб. {number}";
+
+                    if (name.Contains("спортзал", StringComparison.OrdinalIgnoreCase))
+                        return "Спортзал";
+
+                    return $"{ShortenRoomName(name)} · {number}";
+                }
+            }
+
+            if (text.StartsWith("каб", StringComparison.OrdinalIgnoreCase))
+                return CapitalizeFirst(text);
+
+            if (text.All(char.IsDigit))
+                return $"Каб. {text}";
+
+            return text;
+        }
+
+        private static string ShortenRoomName(string name)
+        {
+            const string cabinetPrefix = "Кабинет ";
+
+            if (name.StartsWith(cabinetPrefix, StringComparison.OrdinalIgnoreCase))
+                return "Каб. " + name[cabinetPrefix.Length..].Trim();
+
+            return name;
+        }
+
+        private static string FormatMinutes(double totalMinutes)
+        {
+            var minutes = Math.Max(0, (int)Math.Ceiling(totalMinutes));
+            return minutes > 99
+                ? "99+"
+                : minutes.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static string FormatDateRu(DateOnly date)
+        {            var dow = date.DayOfWeek switch
+            {
+                DayOfWeek.Monday => "ПН",
+                DayOfWeek.Tuesday => "ВТ",
+                DayOfWeek.Wednesday => "СР",
+                DayOfWeek.Thursday => "ЧТ",
+                DayOfWeek.Friday => "ПТ",
+                DayOfWeek.Saturday => "СБ",
+                DayOfWeek.Sunday => "ВС",
+                _ => "??"
+            };
+
+            return $"{dow}, {date.Day:D2} {MonthsRu[date.Month - 1]}";
         }
 
         private static string NormalizeSubject(string? subject)
@@ -404,30 +502,18 @@ namespace denmesh.Widgets
             return text;
         }
 
+        private static string CapitalizeFirst(string text) =>
+            text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.GetCultureInfo("ru-RU")) + text[1..];
+
         /// <summary>
-        /// HH:mm из строки начала урока.
+        /// HH:mm из строки начала или конца урока.
         /// </summary>
-        public static string ShortTime(string? start)
+        public static string ShortTime(string? value)
         {
-            var moment = ParseMoment(start);
-            if (moment is null)
-                return string.Empty;
-            return moment.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
-        }
-
-        internal static string RoomNumber(string? room)
-        {
-            if (string.IsNullOrWhiteSpace(room) || room.Trim() == "-")
-                return string.Empty;
-
-            var text = room.Trim();
-
-            var match = Regex.Match(text, @"\(([^)]+)\)");
-            if (match.Success)
-                return match.Groups[1].Value.Trim();
-
-            match = Regex.Match(text, @"\d+[A-Za-zА-Яа-я]?");
-            return match.Success ? match.Value : text;
+            var moment = ParseMoment(value);
+            return moment is null
+                ? "--:--"
+                : moment.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
         private static DateOnly? ParseDate(string? value)
@@ -442,27 +528,29 @@ namespace denmesh.Widgets
                 : null;
         }
 
-        private static DateTime? ParseMoment(string? value)
+        internal static DateTimeOffset? ParseMoment(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
                 return null;
 
+            var trimmed = value.Trim();
+
             if (DateTimeOffset.TryParse(
-                    value,
+                    trimmed,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.None,
                     out var withOffset))
             {
-                return withOffset.DateTime;
+                return withOffset;
             }
 
             if (DateTime.TryParse(
-                    value,
+                    trimmed,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.None,
                     out var plain))
             {
-                return plain;
+                return new DateTimeOffset(DateTime.SpecifyKind(plain, DateTimeKind.Local));
             }
 
             return null;

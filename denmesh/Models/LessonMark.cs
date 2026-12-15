@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace denmesh.Models
@@ -7,6 +8,8 @@ namespace denmesh.Models
     /// </summary>
     public sealed class LessonMark
     {
+        private static readonly CultureInfo RussianCulture = CultureInfo.GetCultureInfo("ru-RU");
+
         [JsonPropertyName("value")]
         public string? Value { get; set; }
 
@@ -45,5 +48,20 @@ namespace denmesh.Models
 
         [JsonIgnore]
         public bool HasSecondaryDescription => !string.IsNullOrEmpty(SecondaryDescription);
+
+        /// <summary>Вес показываем только у значимых оценок — от 2 и выше.</summary>
+        [JsonIgnore]
+        public bool HasSignificantWeight => Weight is >= 2;
+
+        [JsonIgnore]
+        public string WeightValueText =>
+            Weight is { } weight && weight >= 2
+                ? weight.ToString("0.#", RussianCulture)
+                : string.Empty;
+
+        /// <summary>Подпись веса для карточки оценки, например «вес 2».</summary>
+        [JsonIgnore]
+        public string WeightText =>
+            HasSignificantWeight ? $"вес {WeightValueText}" : string.Empty;
     }
 }

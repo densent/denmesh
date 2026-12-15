@@ -133,21 +133,37 @@
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="models:LessonMark">
                                     <Grid ColumnDefinitions="40,*" ColumnSpacing="10">
-                                        <Border
-                                            WidthRequest="40"
-                                            HeightRequest="40"
-                                            MinimumHeightRequest="40"
-                                            StrokeThickness="0"
-                                            StrokeShape="RoundRectangle 10"
-                                            BackgroundColor="{AppThemeBinding Light=#E9E9EF, Dark=#3A3A3C}"
-                                            VerticalOptions="Start">
-                                            <Label
-                                                Text="{Binding DisplayValue}"
-                                                FontSize="18"
-                                                FontAttributes="Bold"
+                                        <VerticalStackLayout Spacing="4" VerticalOptions="Start">
+                                            <Border
+                                                WidthRequest="40"
+                                                HeightRequest="40"
+                                                MinimumHeightRequest="40"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 10"
+                                                BackgroundColor="{AppThemeBinding Light=#E9E9EF, Dark=#3A3A3C}">
+                                                <Label
+                                                    Text="{Binding DisplayValue}"
+                                                    FontSize="18"
+                                                    FontAttributes="Bold"
+                                                    HorizontalOptions="Center"
+                                                    VerticalOptions="Center" />
+                                            </Border>
+
+                                            <Border
+                                                IsVisible="{Binding HasSignificantWeight}"
+                                                StrokeThickness="0"
+                                                StrokeShape="RoundRectangle 6"
+                                                Padding="5,2"
                                                 HorizontalOptions="Center"
-                                                VerticalOptions="Center" />
-                                        </Border>
+                                                BackgroundColor="{AppThemeBinding Light=#EDE7FF, Dark=#2A1D4A}">
+                                                <Label
+                                                    Text="{Binding WeightText}"
+                                                    FontSize="9"
+                                                    FontAttributes="Bold"
+                                                    HorizontalTextAlignment="Center"
+                                                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                            </Border>
+                                        </VerticalStackLayout>
 
                                         <VerticalStackLayout
                                             Grid.Column="1"

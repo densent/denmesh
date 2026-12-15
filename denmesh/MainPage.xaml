@@ -331,43 +331,90 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="HomeworkTemplate" x:DataType="models:Lesson">
+        <DataTemplate x:Key="HomeworkItemTemplate" x:DataType="models:Lesson">
             <Border
-                Margin="0,0,0,6"
-                Padding="10,8"
+                Padding="14,12"
                 StrokeThickness="1"
-                StrokeShape="RoundRectangle 10"
-                BackgroundColor="{StaticResource CardBgSoft}"
+                StrokeShape="RoundRectangle 14"
+                BackgroundColor="{StaticResource CardBg}"
                 Stroke="{StaticResource StrokeSoft}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <VerticalStackLayout Spacing="2">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <VerticalStackLayout Spacing="4">
                         <Label
                             Text="{Binding Subject}"
-                            FontSize="12"
+                            FontSize="14"
                             FontAttributes="Bold"
                             TextColor="{StaticResource TextPrimary}"
                             LineBreakMode="TailTruncation" />
+
                         <Label
                             Text="{Binding Homework}"
-                            FontSize="10"
+                            FontSize="12"
                             TextColor="{StaticResource TextSecondary}"
-                            MaxLines="2"
+                            MaxLines="5"
                             LineBreakMode="TailTruncation" />
+
+                        <HorizontalStackLayout Spacing="6" Margin="0,2,0,0">
+                            <Label
+                                Text="{Binding TimeText}"
+                                FontSize="10"
+                                TextColor="{StaticResource TextMuted}" />
+                            <Label
+                                Text="·"
+                                FontSize="10"
+                                TextColor="{StaticResource TextMuted}"
+                                IsVisible="{Binding HasRoom}" />
+                            <Label
+                                Text="{Binding RoomText}"
+                                FontSize="10"
+                                TextColor="{StaticResource TextMuted}"
+                                IsVisible="{Binding HasRoom}"
+                                LineBreakMode="TailTruncation" />
+
+                            <Border
+                                IsVisible="{Binding HasCdz}"
+                                StrokeThickness="0"
+                                Padding="6,1"
+                                StrokeShape="RoundRectangle 6"
+                                BackgroundColor="{StaticResource AccentSoft}">
+                                <Label Text="ЦДЗ" TextColor="{StaticResource Accent}" FontSize="8" FontAttributes="Bold" />
+                            </Border>
+
+                            <Border
+                                IsVisible="{Binding HasAttachments}"
+                                StrokeThickness="0"
+                                Padding="6,1"
+                                StrokeShape="RoundRectangle 6"
+                                BackgroundColor="#12202E">
+                                <Label Text="Файлы" TextColor="#82BFFF" FontSize="8" FontAttributes="Bold" />
+                            </Border>
+                        </HorizontalStackLayout>
                     </VerticalStackLayout>
 
-                    <Label
+                    <Border
                         Grid.Column="1"
-                        Text="○"
-                        FontSize="14"
-                        TextColor="{StaticResource TextMuted}"
-                        VerticalOptions="Center">
-                        <Label.Triggers>
-                            <DataTrigger TargetType="Label" Binding="{Binding IsDone}" Value="True">
-                                <Setter Property="Text" Value="✓" />
-                                <Setter Property="TextColor" Value="{StaticResource Success}" />
-                            </DataTrigger>
-                        </Label.Triggers>
-                    </Label>
+                        WidthRequest="26"
+                        HeightRequest="26"
+                        Padding="0"
+                        StrokeThickness="1"
+                        StrokeShape="RoundRectangle 13"
+                        BackgroundColor="Transparent"
+                        Stroke="{StaticResource Stroke}"
+                        VerticalOptions="Start">
+                        <Label
+                            Text="○"
+                            FontSize="13"
+                            TextColor="{StaticResource TextMuted}"
+                            HorizontalTextAlignment="Center"
+                            VerticalTextAlignment="Center">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsDone}" Value="True">
+                                    <Setter Property="Text" Value="✓" />
+                                    <Setter Property="TextColor" Value="{StaticResource Success}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </Border>
 
                     <Button
                         Grid.ColumnSpan="2"
@@ -380,6 +427,44 @@
                         SemanticProperties.Description="{Binding DetailsAccessibilityText}" />
                 </Grid>
             </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="HomeworkDayTemplate" x:DataType="models:HomeworkDay">
+            <VerticalStackLayout Spacing="8" SemanticProperties.Description="{Binding AccessibilityText}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="2,4,2,0">
+                    <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                        <Label
+                            Text="{Binding Title}"
+                            FontSize="15"
+                            FontAttributes="Bold"
+                            TextColor="{StaticResource TextPrimary}" />
+                        <Label
+                            Text="{Binding Subtitle}"
+                            FontSize="11"
+                            TextColor="{StaticResource TextMuted}"
+                            VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+
+                    <Border
+                        Grid.Column="1"
+                        StrokeThickness="0"
+                        Padding="8,3"
+                        StrokeShape="RoundRectangle 8"
+                        BackgroundColor="{StaticResource CardBgSoft}">
+                        <Label
+                            Text="{Binding CountText}"
+                            FontSize="9"
+                            FontAttributes="Bold"
+                            CharacterSpacing="0.4"
+                            TextColor="{StaticResource TextSecondary}" />
+                    </Border>
+                </Grid>
+
+                <VerticalStackLayout
+                    Spacing="6"
+                    BindableLayout.ItemsSource="{Binding Lessons}"
+                    BindableLayout.ItemTemplate="{StaticResource HomeworkItemTemplate}" />
+            </VerticalStackLayout>
         </DataTemplate>
     </ContentPage.Resources>
 
@@ -446,6 +531,33 @@
                         Padding="0"
                         Clicked="OnNavScheduleClicked"
                         SemanticProperties.Description="Расписание" />
+                </Grid>
+
+                <Grid HeightRequest="42">
+                    <Border
+                        x:Name="NavHomeworkBg"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="Transparent" />
+                    <HorizontalStackLayout Margin="12,0" Spacing="10" VerticalOptions="Center">
+                        <Path
+                            x:Name="NavHomeworkIcon"
+                            Style="{StaticResource NavIcon}"
+                            Data="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2 M9 13l2 2 4-4" />
+                        <Label
+                            x:Name="NavHomeworkLabel"
+                            Text="Домашние задания"
+                            FontSize="13"
+                            TextColor="{StaticResource TextSecondary}"
+                            VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                    <Button
+                        Text=""
+                        BackgroundColor="Transparent"
+                        BorderWidth="0"
+                        Padding="0"
+                        Clicked="OnNavHomeworkClicked"
+                        SemanticProperties.Description="Домашние задания" />
                 </Grid>
 
                 <Grid HeightRequest="42">
@@ -572,6 +684,12 @@
                         Style="{StaticResource IconButton}"
                         Clicked="OnRefreshClicked"
                         SemanticProperties.Description="Обновить расписание" />
+                    <Button
+                        x:Name="WidgetButton"
+                        Text="Виджет"
+                        Style="{StaticResource IconButton}"
+                        Clicked="OnWidgetClicked"
+                        SemanticProperties.Description="Добавить виджет расписания на главный экран" />
                     <Button
                         x:Name="ChangeTokenButton"
                         Text="Токен"
@@ -815,84 +933,6 @@
                                     StrokeShape="RoundRectangle 16"
                                     BackgroundColor="{StaticResource CardBg}"
                                     Stroke="{StaticResource Stroke}">
-                                    <VerticalStackLayout Spacing="10">
-
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <HorizontalStackLayout Spacing="8">
-                                                <Border
-                                                    WidthRequest="26"
-                                                    HeightRequest="26"
-                                                    StrokeThickness="0"
-                                                    StrokeShape="RoundRectangle 8"
-                                                    BackgroundColor="{StaticResource AccentSoft}">
-                                                    <Label
-                                                        Text="✓"
-                                                        FontSize="13"
-                                                        TextColor="{StaticResource Accent}"
-                                                        HorizontalTextAlignment="Center"
-                                                        VerticalTextAlignment="Center" />
-                                                </Border>
-                                                <Label
-                                                    Text="ДОМАШНИЕ ЗАДАНИЯ"
-                                                    Style="{StaticResource SectionLabel}"
-                                                    VerticalOptions="Center" />
-                                            </HorizontalStackLayout>
-
-                                            <Border
-                                                Grid.Column="1"
-                                                StrokeThickness="0"
-                                                Padding="8,3"
-                                                StrokeShape="RoundRectangle 8"
-                                                BackgroundColor="{StaticResource CardBgSoft}">
-                                                <Label
-                                                    x:Name="HomeworkCountLabel"
-                                                    Text="0 / 0"
-                                                    FontSize="9"
-                                                    FontAttributes="Bold"
-                                                    TextColor="{StaticResource Accent}" />
-                                            </Border>
-                                        </Grid>
-
-                                        <Label
-                                            x:Name="HomeworkSummaryLabel"
-                                            Text="Нет заданий"
-                                            FontSize="15"
-                                            FontAttributes="Bold"
-                                            TextColor="{StaticResource TextPrimary}" />
-
-                                        <ProgressBar
-                                            x:Name="HomeworkProgress"
-                                            Progress="0"
-                                            ProgressColor="{StaticResource Accent}"
-                                            BackgroundColor="#26232E"
-                                            HeightRequest="4" />
-
-                                        <VerticalStackLayout
-                                            x:Name="HomeworkList"
-                                            Spacing="0"
-                                            BindableLayout.ItemTemplate="{StaticResource HomeworkTemplate}" />
-
-                                        <Label
-                                            x:Name="HomeworkEmptyLabel"
-                                            Text="На этот день домашних заданий нет."
-                                            FontSize="11"
-                                            TextColor="{StaticResource TextMuted}"
-                                            IsVisible="False" />
-
-                                        <Label
-                                            x:Name="HomeworkMoreLabel"
-                                            FontSize="10"
-                                            TextColor="{StaticResource TextMuted}"
-                                            IsVisible="False" />
-                                    </VerticalStackLayout>
-                                </Border>
-
-                                <Border
-                                    Padding="16"
-                                    StrokeThickness="1"
-                                    StrokeShape="RoundRectangle 16"
-                                    BackgroundColor="{StaticResource CardBg}"
-                                    Stroke="{StaticResource Stroke}">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                                         <Grid WidthRequest="62" HeightRequest="62">
                                             <GraphicsView x:Name="DayRing" WidthRequest="62" HeightRequest="62" />
@@ -928,6 +968,153 @@
                                 </Border>
                             </VerticalStackLayout>
                         </Grid>
+                    </VerticalStackLayout>
+
+                    <!--  ДОМАШНИЕ ЗАДАНИЯ  -->
+                    <VerticalStackLayout x:Name="HomeworkSection" IsVisible="False" Spacing="16" Padding="0,8,0,0">
+
+                        <Border
+                            Padding="20"
+                            StrokeThickness="1"
+                            Stroke="#2A2340"
+                            StrokeShape="RoundRectangle 20">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#171123" Offset="0" />
+                                    <GradientStop Color="#101015" Offset="0.6" />
+                                    <GradientStop Color="#0D0D12" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+
+                            <Grid
+                                ColumnDefinitions="*,Auto"
+                                RowDefinitions="Auto,Auto,Auto,Auto"
+                                ColumnSpacing="16"
+                                RowSpacing="6">
+
+                                <Label
+                                    x:Name="HomeworkHeroEyebrow"
+                                    Grid.Row="0"
+                                    Grid.Column="0"
+                                    Text="ДОМАШНИЕ ЗАДАНИЯ НА НЕДЕЛЮ"
+                                    Style="{StaticResource SectionLabel}"
+                                    TextColor="{StaticResource Accent}" />
+
+                                <Label
+                                    x:Name="HomeworkHeroTitle"
+                                    Grid.Row="1"
+                                    Grid.Column="0"
+                                    Text="На эту неделю заданий нет"
+                                    FontSize="25"
+                                    FontAttributes="Bold"
+                                    TextColor="{StaticResource TextPrimary}"
+                                    LineBreakMode="TailTruncation"
+                                    MaxLines="2" />
+
+                                <Label
+                                    x:Name="HomeworkHeroSubtitle"
+                                    Grid.Row="2"
+                                    Grid.Column="0"
+                                    Text="Можно отдохнуть."
+                                    FontSize="11"
+                                    TextColor="{StaticResource TextSecondary}" />
+
+                                <Border
+                                    Grid.Row="0"
+                                    Grid.RowSpan="3"
+                                    Grid.Column="1"
+                                    WidthRequest="86"
+                                    HeightRequest="86"
+                                    Padding="0"
+                                    StrokeThickness="1"
+                                    Stroke="#5A4A8F"
+                                    StrokeShape="RoundRectangle 43"
+                                    BackgroundColor="#1A1430"
+                                    VerticalOptions="Center">
+                                    <VerticalStackLayout Spacing="-2" HorizontalOptions="Center" VerticalOptions="Center">
+                                        <Label
+                                            x:Name="HomeworkHeroCount"
+                                            Text="0"
+                                            FontSize="27"
+                                            FontAttributes="Bold"
+                                            TextColor="{StaticResource TextPrimary}"
+                                            HorizontalTextAlignment="Center" />
+                                        <Label
+                                            x:Name="HomeworkHeroCountUnit"
+                                            Text="ЗАДАНИЙ"
+                                            FontSize="7"
+                                            CharacterSpacing="1.1"
+                                            TextColor="{StaticResource TextMuted}"
+                                            HorizontalTextAlignment="Center" />
+                                    </VerticalStackLayout>
+                                </Border>
+
+                                <ProgressBar
+                                    x:Name="HomeworkHeroProgress"
+                                    Grid.Row="3"
+                                    Grid.ColumnSpan="2"
+                                    Progress="0"
+                                    ProgressColor="{StaticResource Accent}"
+                                    BackgroundColor="#26232E"
+                                    HeightRequest="4"
+                                    Margin="0,10,0,0" />
+                            </Grid>
+                        </Border>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="2,4,2,0">
+                            <Label
+                                Text="Задания по дням"
+                                FontSize="15"
+                                FontAttributes="Bold"
+                                TextColor="{StaticResource TextPrimary}"
+                                VerticalOptions="Center" />
+
+                            <Border
+                                Grid.Column="1"
+                                StrokeThickness="0"
+                                Padding="8,3"
+                                StrokeShape="RoundRectangle 8"
+                                BackgroundColor="{StaticResource CardBgSoft}">
+                                <Label
+                                    x:Name="HomeworkWeekRangeLabel"
+                                    Text=""
+                                    FontSize="9"
+                                    FontAttributes="Bold"
+                                    CharacterSpacing="0.4"
+                                    TextColor="{StaticResource TextSecondary}" />
+                            </Border>
+                        </Grid>
+
+                        <VerticalStackLayout
+                            x:Name="HomeworkDaysList"
+                            Spacing="14"
+                            BindableLayout.ItemTemplate="{StaticResource HomeworkDayTemplate}" />
+
+                        <Border
+                            x:Name="HomeworkEmptyCard"
+                            Padding="20"
+                            StrokeThickness="1"
+                            StrokeShape="RoundRectangle 14"
+                            BackgroundColor="{StaticResource CardBg}"
+                            Stroke="{StaticResource StrokeSoft}"
+                            IsVisible="False">
+                            <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
+                                <Label Text="◌" FontSize="24" TextColor="{StaticResource TextMuted}" HorizontalTextAlignment="Center" />
+                                <Label
+                                    x:Name="HomeworkEmptyTitle"
+                                    Text="Заданий нет"
+                                    FontSize="14"
+                                    FontAttributes="Bold"
+                                    TextColor="{StaticResource TextPrimary}"
+                                    HorizontalTextAlignment="Center" />
+                                <Label
+                                    x:Name="HomeworkEmptyText"
+                                    Text="На оставшиеся дни недели домашних заданий нет."
+                                    FontSize="11"
+                                    TextColor="{StaticResource TextMuted}"
+                                    HorizontalTextAlignment="Center" />
+                            </VerticalStackLayout>
+                        </Border>
                     </VerticalStackLayout>
 
                     <!--  ПРЕДМЕТЫ (заглушка)  -->
@@ -1051,7 +1238,7 @@
             IsVisible="False">
             <BoxView Grid.Row="0" Color="{StaticResource StrokeSoft}" />
 
-            <Grid Grid.Row="1" ColumnDefinitions="*,*,*" Padding="6,5,6,8">
+            <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" Padding="6,5,6,8">
 
                 <Grid Grid.Column="0" RowDefinitions="Auto,Auto" RowSpacing="1" Padding="4,6">
                     <Border
@@ -1088,6 +1275,39 @@
 
                 <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="1" Padding="4,6">
                     <Border
+                        x:Name="TabHomeworkBg"
+                        Grid.RowSpan="2"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12"
+                        BackgroundColor="Transparent" />
+                    <Path
+                        x:Name="TabHomeworkIcon"
+                        Grid.Row="0"
+                        Style="{StaticResource NavIcon}"
+                        Stroke="{StaticResource TextMuted}"
+                        WidthRequest="19"
+                        HeightRequest="19"
+                        HorizontalOptions="Center"
+                        Data="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2 M9 13l2 2 4-4" />
+                    <Label
+                        x:Name="TabHomeworkLabel"
+                        Grid.Row="1"
+                        Text="ДЗ"
+                        FontSize="9"
+                        TextColor="{StaticResource TextMuted}"
+                        HorizontalTextAlignment="Center" />
+                    <Button
+                        Grid.RowSpan="2"
+                        Text=""
+                        BackgroundColor="Transparent"
+                        BorderWidth="0"
+                        Padding="0"
+                        Clicked="OnNavHomeworkClicked"
+                        SemanticProperties.Description="Домашние задания" />
+                </Grid>
+
+                <Grid Grid.Column="2" RowDefinitions="Auto,Auto" RowSpacing="1" Padding="4,6">
+                    <Border
                         x:Name="TabSubjectsBg"
                         Grid.RowSpan="2"
                         StrokeThickness="0"
@@ -1119,7 +1339,7 @@
                         SemanticProperties.Description="Предметы" />
                 </Grid>
 
-                <Grid Grid.Column="2" RowDefinitions="Auto,Auto" RowSpacing="1" Padding="4,6">
+                <Grid Grid.Column="3" RowDefinitions="Auto,Auto" RowSpacing="1" Padding="4,6">
                     <Border
                         x:Name="TabProfileBg"
                         Grid.RowSpan="2"

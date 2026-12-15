@@ -1,5 +1,4 @@
 ﻿using Android.App;
-using Android.Appwidget;
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
@@ -13,25 +12,17 @@ namespace denmesh
         {
             base.OnCreate(savedInstanceState);
 
-            // Тестовый/быстрый способ добавить виджет: запуск с --ez pin_widget true.
+            // Быстрый способ добавить виджет: запуск с --ez pin_widget true.
             if (Intent?.GetBooleanExtra("pin_widget", false) == true)
-                RequestPinWidget();
+                Widgets.WidgetBridge.TryPin();
         }
 
-        private void RequestPinWidget()
+        protected override void OnResume()
         {
-            if (!OperatingSystem.IsAndroidVersionAtLeast(26))
-                return;
+            base.OnResume();
 
-            var manager = AppWidgetManager.GetInstance(this);
-            if (manager?.IsRequestPinAppWidgetSupported != true)
-                return;
-
-            var provider = new ComponentName(
-                this,
-                Java.Lang.Class.FromType(typeof(Widgets.ScheduleWidgetProvider)));
-
-            manager.RequestPinAppWidget(provider, null, null);
+            // После загрузки расписания или возврата из приложения показываем свежие данные.
+            Widgets.ScheduleWidgetProvider.RefreshAll(this);
         }
     }
 }

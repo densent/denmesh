@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="54dp"
+    android:height="54dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Дорожка кольца -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32,5.5 A26.5,26.5 0 1 1 31.99,5.5"
+        android:strokeColor="#2C2941"
+        android:strokeWidth="5.33" />
+    <!-- Заполнение (примерно 45%) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32,5.5 A26.5,26.5 0 0 1 40.19,57.2"
+        android:strokeColor="#9B7FFA"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.52" />
+</vector>
