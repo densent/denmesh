@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-This is the minimum required version of the Apple Privacy Manifest for .NET MAUI apps.
-The contents below are needed because of APIs that are used in the .NET framework and .NET MAUI SDK.
+Минимально необходимая версия манифеста приватности Apple для приложений .NET MAUI.
+Содержимое ниже необходимо из-за API, которые используются в .NET и .NET MAUI SDK.
 
-You are responsible for adding extra entries as needed for your application.
+Вы отвечаете за добавление дополнительных записей, если они нужны вашему приложению.
 
-More information: https://aka.ms/maui-privacy-manifest
+Подробнее: https://aka.ms/maui-privacy-manifest
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -37,7 +37,7 @@ More information: https://aka.ms/maui-privacy-manifest
             </array>
         </dict>
         <!--
-            The entry below is only needed when you're using the Preferences API in your app.
+            Запись ниже нужна только при использовании API Preferences в приложении.
         <dict>
             <key>NSPrivacyAccessedAPIType</key>
             <string>NSPrivacyAccessedAPICategoryUserDefaults</string>

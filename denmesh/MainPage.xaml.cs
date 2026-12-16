@@ -34,7 +34,6 @@ namespace denmesh
         private DateOnly _today;
         private DateOnly _weekStart;
         private DateOnly _selectedDate;
-        private DateTimeOffset? _previewNow;
 
         private IReadOnlyDictionary<DateOnly, List<Lesson>> _weekDays =
             new Dictionary<DateOnly, List<Lesson>>();
@@ -42,7 +41,6 @@ namespace denmesh
         private DateOnly _homeworkWeekStart;
         private IReadOnlyDictionary<DateOnly, List<Lesson>> _homeworkDays =
             new Dictionary<DateOnly, List<Lesson>>();
-        private IReadOnlyList<HomeworkDay> _homeworkGroups = Array.Empty<HomeworkDay>();
         private int _homeworkTotal;
         private int _homeworkDone;
 
@@ -74,77 +72,11 @@ namespace denmesh
             _today = DateOnly.FromDateTime(DateTime.Today);
             _weekStart = ScheduleService.GetWeekStart(_today);
             _selectedDate = _today;
-
-            var previewDate = Environment.GetEnvironmentVariable("DENMESH_PREVIEW_DATE");
-            if (DateOnly.TryParseExact(
-                    previewDate,
-                    "yyyy-MM-dd",
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out var preview))
-            {
-                _selectedDate = preview;
-                _today = preview;
-                _weekStart = ScheduleService.GetWeekStart(preview);
-            }
-
-            var previewNow = Environment.GetEnvironmentVariable("DENMESH_PREVIEW_NOW");
-            if (DateTimeOffset.TryParse(
-                    previewNow,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out var previewMoment))
-            {
-                _previewNow = previewMoment;
-            }
-
-            _homeworkWeekStart = ScheduleService.GetWeekStart(_today);
+            _homeworkWeekStart = _weekStart;
 
             ApplyAdaptiveLayout(force: true);
             UpdateWeekUi();
             ApplySection();
-
-            Loaded += OnPageLoaded;
-        }
-
-        private void OnPageLoaded(object? sender, EventArgs e)
-        {
-            Dispatcher.DispatchDelayed(TimeSpan.FromSeconds(2), DumpLayout);
-        }
-
-        private void DumpLayout()
-        {
-            try
-            {
-                var lines = new[]
-                {
-                    $"window: {Window?.Width} x {Window?.Height}",
-                    $"page: {Width} x {Height}",
-                    $"root: {RootGrid.Bounds}",
-                    $"root columns: {RootGrid.ColumnDefinitions.Count} / {string.Join(",", RootGrid.ColumnDefinitions.Select(column => column.Width))}",
-                    $"sidebar: {Sidebar.Bounds} visible={Sidebar.IsVisible} visited={Sidebar.Width}",
-                    $"main: {MainArea.Bounds}",
-                    $"header: {Header.Bounds}",
-                    $"actions: {ActionsPanel.Bounds}",
-                    $"contentScroll: {ContentScroll.Bounds}",
-                    $"contentRoot: {ContentRoot.Bounds}",
-                    $"schedule: {ScheduleSection.Bounds}",
-                    $"columns: {ContentColumns.Bounds}",
-                    $"lessons: {LessonsColumn.Bounds}",
-                    $"side: {SideColumn.Bounds}",
-                    $"hero: {HeroCard.Bounds}",
-                    $"dayStrip: {DayStrip.Bounds}",
-                    $"wide: {_isWide}"
-                };
-
-                File.WriteAllLines(
-                    Path.Combine(Path.GetTempPath(), "denmesh-layout.txt"),
-                    lines);
-            }
-            catch
-            {
-                // Диагностика не должна мешать интерфейсу.
-            }
         }
 
         protected override async void OnAppearing()
@@ -200,10 +132,12 @@ namespace denmesh
 
             // Пока загружается свежая неделя, старые данные не показываем.
             _weekDays = new Dictionary<DateOnly, List<Lesson>>();
+            if (_homeworkWeekStart == _weekStart)
+                _homeworkDays = new Dictionary<DateOnly, List<Lesson>>();
             _lastLiveStamp = -1;
             UpdateWeekUi();
 
-            await RefreshWeekAsync(_weekStart, showBusy: true);
+            await RefreshWeekAsync(_weekStart);
         }
 
         private void OnWidgetClicked(object? sender, EventArgs e)
@@ -283,16 +217,23 @@ namespace denmesh
         private void ApplySection()
         {
             var isSchedule = _section == PageSection.Schedule;
+            var isHomework = _section == PageSection.Homework;
 
             ScheduleSection.IsVisible = isSchedule;
+            HomeworkSection.IsVisible = isHomework;
             SubjectsSection.IsVisible = _section == PageSection.Subjects;
             ProfileSection.IsVisible = _section == PageSection.Profile;
 
-            ActionsPanel.IsVisible = isSchedule;
-            StatusPanel.IsVisible = isSchedule;
+            ActionsPanel.IsVisible = isSchedule || isHomework;
+            StatusPanel.IsVisible = isSchedule || isHomework;
+            WidgetButton.IsVisible = HomeWidgetService.IsSupported && isSchedule;
 
             UpdateHeaderText();
             UpdateNavVisuals();
+
+            if (isHomework)
+                _ = ShowHomeworkAsync();
+
             _ = ContentScroll.ScrollToAsync(0, 0, false);
         }
 
@@ -300,6 +241,11 @@ namespace denmesh
         {
             switch (_section)
             {
+                case PageSection.Homework:
+                    PageTitle.Text = "Домашние задания";
+                    PageSubtitle.Text = BuildHomeworkSubtitle();
+                    break;
+
                 case PageSection.Subjects:
                     PageTitle.Text = "Предметы";
                     PageSubtitle.Text = "Раздел в разработке";
@@ -326,6 +272,12 @@ namespace denmesh
                 _section == PageSection.Schedule);
 
             SetSidebarNav(
+                NavHomeworkBg,
+                NavHomeworkIcon,
+                NavHomeworkLabel,
+                _section == PageSection.Homework);
+
+            SetSidebarNav(
                 NavSubjectsBg,
                 NavSubjectsIcon,
                 NavSubjectsLabel,
@@ -342,6 +294,12 @@ namespace denmesh
                 TabScheduleIcon,
                 TabScheduleLabel,
                 _section == PageSection.Schedule);
+
+            SetTab(
+                TabHomeworkBg,
+                TabHomeworkIcon,
+                TabHomeworkLabel,
+                _section == PageSection.Homework);
 
             SetTab(
                 TabSubjectsBg,
@@ -462,8 +420,6 @@ namespace denmesh
 
             HeroRing.Invalidate();
             UpdateNavVisuals();
-
-            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(600), DumpLayout);
         }
 
         private int GetSelectedOffset()
@@ -500,10 +456,21 @@ namespace denmesh
             _weekDays = new Dictionary<DateOnly, List<Lesson>>();
             UpdateWeekUi();
 
-            await RefreshWeekAsync(_weekStart, showBusy: true);
+            await RefreshWeekAsync(_weekStart);
         }
 
-        private async Task RefreshWeekAsync(DateOnly weekStart, bool showBusy)
+        private Task RefreshWeekAsync(DateOnly weekStart) =>
+            LoadWeekCoreAsync(
+                weekStart,
+                "Загружаем неделю…",
+                () => _weekStart == weekStart,
+                ApplyWeek);
+
+        private async Task LoadWeekCoreAsync(
+            DateOnly weekStart,
+            string busyStatus,
+            Func<bool> isStillCurrent,
+            Action<WeekScheduleResult> onLoaded)
         {
             _loadCts?.Cancel();
 
@@ -511,10 +478,7 @@ namespace denmesh
             _loadCts = cts;
             var version = ++_loadVersion;
 
-            if (showBusy)
-                SetBusy(true, "Загружаем неделю…");
-            else
-                SetBusy(false);
+            SetBusy(true, busyStatus);
 
             try
             {
@@ -523,23 +487,11 @@ namespace denmesh
                     forceRefresh: true,
                     cts.Token);
 
-                if (version != _loadVersion || _weekStart != weekStart)
+                if (version != _loadVersion || !isStillCurrent())
                     return;
 
-                ApplyWeek(result);
-
-                if (!string.IsNullOrWhiteSpace(result.Error))
-                {
-                    SetStatus(result.Error!, isError: true);
-                }
-                else if (!string.IsNullOrWhiteSpace(result.Warning))
-                {
-                    SetStatus(result.Warning!, isError: false, isWarning: true);
-                }
-                else
-                {
-                    SetStatus($"Обновлено в {DateTime.Now:HH:mm}", isError: false);
-                }
+                onLoaded(result);
+                ApplyLoadStatus(result);
             }
             catch (OperationCanceledException)
             {
@@ -555,12 +507,26 @@ namespace denmesh
                 if (ReferenceEquals(_loadCts, cts))
                 {
                     _loadCts = null;
-
-                    if (showBusy)
-                        SetBusy(false);
+                    SetBusy(false);
                 }
 
                 cts.Dispose();
+            }
+        }
+
+        private void ApplyLoadStatus(WeekScheduleResult result)
+        {
+            if (!string.IsNullOrWhiteSpace(result.Error))
+            {
+                SetStatus(result.Error!, isError: true);
+            }
+            else if (!string.IsNullOrWhiteSpace(result.Warning))
+            {
+                SetStatus(result.Warning!, isError: false, isWarning: true);
+            }
+            else
+            {
+                SetStatus($"Обновлено в {DateTime.Now:HH:mm}", isError: false);
             }
         }
 
@@ -568,7 +534,17 @@ namespace denmesh
         {
             _weekDays = result.Days;
             _lastLiveStamp = -1;
+
+            if (result.WeekStart == ScheduleService.GetWeekStart(_today))
+            {
+                _homeworkWeekStart = result.WeekStart;
+                _homeworkDays = result.Days;
+            }
+
             UpdateWeekUi();
+
+            if (_section == PageSection.Homework)
+                UpdateHomeworkUi();
 
             // Свежие данные сразу попадают на домашний экран.
             HomeWidgetService.RequestUpdate();
@@ -601,7 +577,6 @@ namespace denmesh
             UpdateDayHeader(lessons);
             UpdateHero(lessons);
             UpdateLessonList(lessons);
-            UpdateHomework(lessons);
             UpdateDaySummary(lessons);
             UpdateHeaderText();
         }
@@ -612,8 +587,180 @@ namespace denmesh
 
             UpdateHero(lessons);
             UpdateLessonList(lessons);
-            UpdateHomework(lessons);
             UpdateDaySummary(lessons);
+        }
+
+        private async Task ShowHomeworkAsync()
+        {
+            var weekStart = ScheduleService.GetWeekStart(_today);
+
+            if (_homeworkWeekStart == weekStart
+                && WeekScheduleCache.IsCompleteWeek(_homeworkDays, weekStart))
+            {
+                UpdateHomeworkUi();
+                return;
+            }
+
+            _homeworkWeekStart = weekStart;
+
+            if (_weekStart == weekStart && WeekScheduleCache.IsCompleteWeek(_weekDays, weekStart))
+            {
+                _homeworkDays = _weekDays;
+                UpdateHomeworkUi();
+                SetStatus("Домашние задания на неделю", isError: false);
+                return;
+            }
+
+            var cached = ScheduleService.TryGetCachedWeek(weekStart);
+            if (cached is not null)
+            {
+                _homeworkDays = cached.Days;
+
+                if (_weekStart == weekStart && !WeekScheduleCache.IsCompleteWeek(_weekDays, weekStart))
+                {
+                    _weekDays = cached.Days;
+                    _lastLiveStamp = -1;
+                    UpdateWeekUi();
+                }
+
+                UpdateHomeworkUi();
+                SetStatus("Показано из кэша", isError: false);
+                return;
+            }
+
+            _homeworkDays = new Dictionary<DateOnly, List<Lesson>>();
+            UpdateHomeworkUi();
+
+            await RefreshHomeworkAsync();
+        }
+
+        private Task RefreshHomeworkAsync()
+        {
+            var weekStart = ScheduleService.GetWeekStart(_today);
+            _homeworkWeekStart = weekStart;
+
+            return LoadWeekCoreAsync(
+                weekStart,
+                "Загружаем домашние задания…",
+                () => _homeworkWeekStart == weekStart,
+                result =>
+                {
+                    _homeworkDays = result.Days;
+
+                    if (_weekStart == weekStart
+                        && !WeekScheduleCache.IsCompleteWeek(_weekDays, weekStart))
+                    {
+                        _weekDays = result.Days;
+                        _lastLiveStamp = -1;
+                        UpdateWeekUi();
+                    }
+
+                    UpdateHomeworkUi();
+                });
+        }
+
+        private void UpdateHomeworkUi()
+        {
+            var weekStart = _homeworkWeekStart;
+            var weekEnd = weekStart.AddDays(6);
+
+            HomeworkWeekRangeLabel.Text = FormatWeekRange(weekStart, weekEnd);
+
+            var groups = new List<HomeworkDay>();
+            var firstVisibleDay = _today > weekStart ? _today : weekStart;
+
+            for (var date = firstVisibleDay; date <= weekEnd; date = date.AddDays(1))
+            {
+                if (!_homeworkDays.TryGetValue(date, out var dayLessons))
+                    continue;
+
+                var tasks = dayLessons
+                    .Where(lesson => lesson.HasRealHomework)
+                    .OrderBy(lesson => lesson.StartMoment)
+                    .ToList();
+
+                if (tasks.Count == 0)
+                    continue;
+
+                groups.Add(new HomeworkDay(
+                    date,
+                    GetHomeworkDayTitle(date),
+                    FormatDate(date),
+                    $"{tasks.Count} {Plural(tasks.Count, "задание", "задания", "заданий")}",
+                    tasks));
+            }
+
+            _homeworkTotal = groups.Sum(group => group.Lessons.Count);
+            _homeworkDone = groups.Sum(group => group.Lessons.Count(lesson => lesson.IsDone));
+
+            BindableLayout.SetItemsSource(HomeworkDaysList, groups);
+            HomeworkDaysList.IsVisible = groups.Count > 0;
+            HomeworkEmptyCard.IsVisible = groups.Count == 0;
+
+            var remaining = _homeworkTotal - _homeworkDone;
+
+            HomeworkHeroCount.Text = _homeworkTotal.ToString(CultureInfo.InvariantCulture);
+            HomeworkHeroCountUnit.Text = _homeworkTotal == 1 ? "ЗАДАНИЕ" : "ЗАДАНИЙ";
+            HomeworkHeroProgress.Progress = _homeworkTotal == 0
+                ? 0
+                : _homeworkDone / (double)_homeworkTotal;
+
+            if (_homeworkTotal == 0)
+            {
+                HomeworkHeroEyebrow.Text = "ДОМАШНИЕ ЗАДАНИЯ НА НЕДЕЛЮ";
+                HomeworkHeroTitle.Text = "На эту неделю заданий нет";
+                HomeworkHeroSubtitle.Text = "Можно отдохнуть.";
+                HomeworkEmptyTitle.Text = "Заданий нет";
+                HomeworkEmptyText.Text = "На оставшиеся дни недели домашних заданий нет.";
+            }
+            else if (remaining == 0)
+            {
+                HomeworkHeroEyebrow.Text = "ВСЁ ВЫПОЛНЕНО";
+                HomeworkHeroTitle.Text = "Все задания выполнены";
+                HomeworkHeroSubtitle.Text = $"{_homeworkDone} из {_homeworkTotal} выполнено";
+            }
+            else
+            {
+                HomeworkHeroEyebrow.Text = "ОСТАЛОСЬ НА НЕДЕЛЮ";
+                HomeworkHeroTitle.Text =
+                    $"Осталось {remaining} {Plural(remaining, "задание", "задания", "заданий")}";
+                HomeworkHeroSubtitle.Text = $"{_homeworkDone} из {_homeworkTotal} выполнено";
+            }
+
+            UpdateHeaderText();
+        }
+
+        private string BuildHomeworkSubtitle()
+        {
+            var weekStart = ScheduleService.GetWeekStart(_today);
+
+            if (_homeworkWeekStart != weekStart
+                || !WeekScheduleCache.IsCompleteWeek(_homeworkDays, weekStart))
+            {
+                return "Загрузка…";
+            }
+
+            var range = FormatShortWeekRange(weekStart, weekStart.AddDays(6));
+            var remaining = _homeworkTotal - _homeworkDone;
+
+            if (_homeworkTotal == 0)
+                return $"{range} · заданий нет";
+
+            if (remaining == 0)
+                return $"{range} · всё выполнено";
+
+            return $"{range} · осталось {remaining} {Plural(remaining, "задание", "задания", "заданий")}";
+        }
+
+        private string GetHomeworkDayTitle(DateOnly date)
+        {
+            if (date == _today)
+                return "Сегодня";
+
+            if (date == _today.AddDays(1))
+                return "Завтра";
+
+            return Capitalize(date.ToString("dddd", RussianCulture));
         }
 
         private List<Lesson> GetSelectedLessons() =>
@@ -821,43 +968,6 @@ namespace denmesh
             HeroRingCaption.Text = caption;
         }
 
-        private void UpdateHomework(IReadOnlyList<Lesson> lessons)
-        {
-            var tasks = lessons
-                .Where(lesson => lesson.HasRealHomework)
-                .ToList();
-
-            var done = tasks.Count(task => task.IsDone);
-
-            HomeworkCountLabel.Text = $"{done} / {tasks.Count}";
-
-            HomeworkProgress.Progress = tasks.Count == 0
-                ? 0
-                : done / (double)tasks.Count;
-
-            HomeworkProgress.IsVisible = tasks.Count > 0;
-
-            HomeworkSummaryLabel.Text = tasks.Count == 0
-                ? "Нет заданий"
-                : done == tasks.Count
-                    ? "Все задания выполнены"
-                    : done == 0
-                        ? $"{tasks.Count} {Plural(tasks.Count, "задание", "задания", "заданий")}"
-                        : $"{done} из {tasks.Count} выполнено";
-
-            var visibleTasks = tasks.Take(3).ToList();
-
-            BindableLayout.SetItemsSource(HomeworkList, visibleTasks);
-            HomeworkList.IsVisible = visibleTasks.Count > 0;
-            HomeworkEmptyLabel.IsVisible = tasks.Count == 0;
-
-            var hiddenCount = tasks.Count - visibleTasks.Count;
-            HomeworkMoreLabel.IsVisible = hiddenCount > 0;
-            HomeworkMoreLabel.Text = hiddenCount > 0
-                ? $"Ещё {hiddenCount} — откройте урок, чтобы посмотреть."
-                : string.Empty;
-        }
-
         private void UpdateDaySummary(IReadOnlyList<Lesson> lessons)
         {
             var total = lessons.Count;
@@ -971,7 +1081,7 @@ namespace denmesh
             RefreshLiveParts();
         }
 
-        private DateTimeOffset GetNow() => _previewNow ?? DateTimeOffset.Now;
+        private DateTimeOffset GetNow() => DateTimeOffset.Now;
 
         private static bool IsLessonNow(Lesson lesson, DateTimeOffset now)
         {
@@ -1002,6 +1112,21 @@ namespace denmesh
 
         private static string FormatDate(DateOnly date) =>
             date.ToString("d MMMM", RussianCulture);
+
+        private static string FormatShortWeekRange(DateOnly start, DateOnly end)
+        {
+            if (start.Year == end.Year && start.Month == end.Month)
+                return $"{start.Day}–{end.ToString("d MMMM", RussianCulture)}";
+
+            if (start.Year == end.Year)
+            {
+                return $"{start.ToString("d MMMM", RussianCulture)} – " +
+                       end.ToString("d MMMM", RussianCulture);
+            }
+
+            return $"{start.ToString("d MMMM yyyy", RussianCulture)} – " +
+                   end.ToString("d MMMM yyyy", RussianCulture);
+        }
 
         private static string FormatWeekRange(DateOnly start, DateOnly end)
         {

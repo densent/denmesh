@@ -13,12 +13,6 @@
                 HorizontalOptions="Center"
                 Spacing="20">
 
-                <Image
-                    Source="dotnet_bot.png"
-                    HeightRequest="130"
-                    Aspect="AspectFit"
-                    SemanticProperties.Description="Приветственная картинка" />
-
                 <Label
                     Text="Добро пожаловать!"
                     Style="{StaticResource Headline}"

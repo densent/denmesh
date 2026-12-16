@@ -1,12 +1,12 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-    <!-- See https://aka.ms/maui-publish-app-store#add-entitlements for more information about adding entitlements.-->
+    <!-- Подробнее о добавлении разрешений (entitlements): https://aka.ms/maui-publish-app-store#add-entitlements -->
     <dict>
-        <!-- App Sandbox must be enabled to distribute a MacCatalyst app through the Mac App Store. -->
+        <!-- Для публикации приложения MacCatalyst в Mac App Store должна быть включена песочница приложения (App Sandbox). -->
         <key>com.apple.security.app-sandbox</key>
         <true/>
-        <!-- When App Sandbox is enabled, this value is required to open outgoing network connections. -->
+        <!-- При включённой песочнице это значение необходимо для исходящих сетевых подключений. -->
         <key>com.apple.security.network.client</key>
         <true/>
     </dict>

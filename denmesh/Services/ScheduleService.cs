@@ -332,7 +332,7 @@ namespace denmesh.Services
         }
 
         private static Dictionary<DateOnly, List<Lesson>> ExtractWeek(
-            IReadOnlyDictionary<DateOnly, List<Lesson>> days,
+            IReadOnlyDictionary<DateOnly, List<Lesson>>? days,
             DateOnly weekStart)
         {
             var week = new Dictionary<DateOnly, List<Lesson>>();
@@ -340,7 +340,7 @@ namespace denmesh.Services
             for (var i = 0; i < 7; i++)
             {
                 var date = weekStart.AddDays(i);
-                week[date] = days.TryGetValue(date, out var lessons)
+                week[date] = days is not null && days.TryGetValue(date, out var lessons)
                     ? lessons.ToList()
                     : new List<Lesson>();
             }
@@ -348,15 +348,8 @@ namespace denmesh.Services
             return week;
         }
 
-        private static Dictionary<DateOnly, List<Lesson>> EmptyWeek(DateOnly weekStart)
-        {
-            var week = new Dictionary<DateOnly, List<Lesson>>();
-
-            for (var i = 0; i < 7; i++)
-                week[weekStart.AddDays(i)] = new List<Lesson>();
-
-            return week;
-        }
+        private static Dictionary<DateOnly, List<Lesson>> EmptyWeek(DateOnly weekStart) =>
+            ExtractWeek(null, weekStart);
 
         private static bool TryParseDate(string? value, out DateOnly date)
         {

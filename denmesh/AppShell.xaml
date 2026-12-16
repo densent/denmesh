@@ -4,7 +4,7 @@
     Title="denmesh">
 
     <ShellContent
-        Title="Home"
+        Title="Расписание"
         ContentTemplate="{DataTemplate local:MainPage}"
         Route="MainPage" />
 

@@ -5,11 +5,11 @@ namespace denmesh
 {
     public class Program
     {
-        // This is the main entry point of the application.
+        // Точка входа приложения.
         static void Main(string[] args)
         {
-            // if you want to use a different Application Delegate class from "AppDelegate"
-            // you can specify it here.
+            // Если нужен другой класс делегата приложения (не AppDelegate),
+            // укажите его здесь.
             UIApplication.Main(args, null, typeof(AppDelegate));
         }
     }

@@ -216,12 +216,7 @@ namespace denmesh.Services
             DateOnly toDate,
             CancellationToken cancellationToken = default)
         {
-            var query = new Dictionary<string, string>
-            {
-                ["from"] = FormatDate(fromDate),
-                ["to"] = FormatDate(toDate),
-                ["student_id"] = studentId.ToString(CultureInfo.InvariantCulture)
-            };
+            var query = CreateRangeQuery(fromDate, toDate, studentId);
 
             using var document = await GetJsonAsync(
                 token,
@@ -231,10 +226,7 @@ namespace denmesh.Services
                 extraHeaders: null,
                 cancellationToken);
 
-            var root = document.RootElement;
-            var array = root.ValueKind == JsonValueKind.Array
-                ? root
-                : TryGetArray(root, "payload");
+            var array = GetPayloadArray(document.RootElement);
 
             if (array is null)
                 return Array.Empty<MosHomework>();
@@ -284,12 +276,7 @@ namespace denmesh.Services
             DateOnly toDate,
             CancellationToken cancellationToken = default)
         {
-            var query = new Dictionary<string, string>
-            {
-                ["from"] = FormatDate(fromDate),
-                ["to"] = FormatDate(toDate),
-                ["student_id"] = studentId.ToString(CultureInfo.InvariantCulture)
-            };
+            var query = CreateRangeQuery(fromDate, toDate, studentId);
 
             using var document = await GetJsonAsync(
                 token,
@@ -299,10 +286,7 @@ namespace denmesh.Services
                 extraHeaders: null,
                 cancellationToken);
 
-            var root = document.RootElement;
-            var array = root.ValueKind == JsonValueKind.Array
-                ? root
-                : TryGetArray(root, "payload");
+            var array = GetPayloadArray(document.RootElement);
 
             if (array is null)
                 return Array.Empty<MosMark>();
@@ -318,12 +302,9 @@ namespace denmesh.Services
                 if (GetBool(element, "is_behavior_mark"))
                     continue;
 
-                var value = GetString(element, "value") ?? GetMarkOrigin(element);
-                if (string.IsNullOrWhiteSpace(value))
-                    continue;
-
                 // Служебные отметки вроде «См» в результатах урока не показываем.
-                if (!value.Any(char.IsDigit))
+                var value = GetMarkValue(element);
+                if (value is null)
                     continue;
 
                 marks.Add(new MosMark(
@@ -447,6 +428,32 @@ namespace denmesh.Services
             return value;
         }
 
+        private static Dictionary<string, string> CreateRangeQuery(
+            DateOnly fromDate,
+            DateOnly toDate,
+            long studentId) =>
+            new()
+            {
+                ["from"] = FormatDate(fromDate),
+                ["to"] = FormatDate(toDate),
+                ["student_id"] = studentId.ToString(CultureInfo.InvariantCulture)
+            };
+
+        private static JsonElement? GetPayloadArray(JsonElement root) =>
+            root.ValueKind == JsonValueKind.Array
+                ? root
+                : TryGetArray(root, "payload");
+
+        private static string? GetMarkValue(JsonElement mark)
+        {
+            var value = GetString(mark, "value") ?? GetMarkOrigin(mark);
+
+            if (string.IsNullOrWhiteSpace(value) || !value.Any(char.IsDigit))
+                return null;
+
+            return value;
+        }
+
         private static string FormatDate(DateOnly date) =>
             date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -494,12 +501,9 @@ namespace denmesh.Services
                 if (mark.ValueKind != JsonValueKind.Object)
                     continue;
 
-                var value = GetString(mark, "value") ?? GetMarkOrigin(mark);
-                if (string.IsNullOrWhiteSpace(value))
-                    continue;
-
                 // Показываем только настоящие оценки, а не служебные отметки вроде «См».
-                if (!value.Any(char.IsDigit))
+                var value = GetMarkValue(mark);
+                if (value is null)
                     continue;
 
                 result.Add(new MosMark(

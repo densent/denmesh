@@ -102,13 +102,12 @@ namespace denmesh.Models
 
         [JsonIgnore]
         public string LessonTypeText =>
-            string.IsNullOrWhiteSpace(LessonType)
-                || string.Equals(LessonType, "NORMAL", StringComparison.OrdinalIgnoreCase)
-                    ? string.Empty
-                    : LessonType;
+            HasLessonType ? LessonType! : string.Empty;
 
         [JsonIgnore]
-        public bool HasLessonType => !string.IsNullOrEmpty(LessonTypeText);
+        public bool HasLessonType =>
+            !string.IsNullOrWhiteSpace(LessonType)
+            && !string.Equals(LessonType, "NORMAL", StringComparison.OrdinalIgnoreCase);
 
         [JsonIgnore]
         public double RowOpacity => Cancelled ? 0.55 : 1;
@@ -135,10 +134,9 @@ namespace denmesh.Models
                 ? "Отменено"
                 : Replaced
                     ? "Замена"
-                    : string.IsNullOrWhiteSpace(LessonType)
-                      || string.Equals(LessonType, "NORMAL", StringComparison.OrdinalIgnoreCase)
-                        ? "Урок"
-                        : LessonType;
+                    : HasLessonType
+                        ? LessonType!
+                        : "Урок";
 
         [JsonIgnore]
         public DateTimeOffset? StartMoment => ParseMoment(Start);
